@@ -19,6 +19,10 @@ Updated: 2026-12-24 · Sprint 1 · task 1.1 done, 1.2 next
     recorded in `data/manifests/images.csv.sha256` (committed, no names)
   - counts: 20+ → 62 identities / 3,023 images (split 1,823/299/299/602);
     50+ → 12 / 1,560; 100+ → 5 / 1,140
+  - **1.2 duplicate audit** (`scripts/audit_duplicates.py`): 0 exact SHA-256 pairs,
+      14 near-duplicate pairs at phash Hamming ≤ 4 (two are within a single identity; the rest
+      cross identities). Pair lists are local (`data/duplicates/*.csv`, names) with committed
+      `.sha256` sidecars; human review is the next step at Gate 1.
 
 ## Next
 
