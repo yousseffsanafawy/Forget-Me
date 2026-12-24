@@ -37,13 +37,19 @@ Updated: 2026-12-24 · Sprint 1 · tasks 1.1–1.5 done, HUMAN GATE 1 pending
 - **1.5 docs** (`docs/DATA_PROTOCOL.md`, `docs/DEVIATIONS.md`): source/terms/attribution,
   manifest and split schemas, the exact split function, D2 targets, duplicate policy and
   the pending review; D-001/D-002 record the gitignore and `Paths` changes.
+- **Gate 1 (approved)** — 4 cross-partition pairs (#4, #5, #7, #14) treated as duplicates
+  and resolved by `apply_duplicate_repair()` inside `build_splits`: non-train image → train,
+  one unpaired same-identity train image → vacated partition, `np.random.default_rng(42)`
+  in pair order. Totals stay 1,823 / 299 / 299 / 602 per identity; new split SHA-256
+  `2659185d412d8868c239ea98246c35c8ecdcd72d9158b220ceac44d7becd3955`; 15 tests pass.
 
 ## Next
 
-- HUMAN GATE 1: review the §2 frozen decisions, the 14 duplicate pairs (local
-  `data/duplicates/near.csv`), and the five targets. If near pairs are confirmed as
-  duplicates, the split is re-based, re-hashed and recommitted before Sprint 2.
-- Sprint 2 (Original/Retrain + validation metrics) starts only after Gate 1 approval.
+- Gate 1 approved: D1–D8, targets P25/P21/P24/P05/P58, and the 4 cross-partition pairs
+  resolved as described above.
+- Sprint 2 on branch `sprint-2`: dataset/transforms, model + head mapping, Original/Retrain
+  trainers, validation metrics + τ, pilot (P25, seed 0), and the Colab/Kaggle notebook
+  (clone, download LFW, verify split hash, run pilot, save artifacts to persistent storage).
 
 ## Open problems / decisions
 

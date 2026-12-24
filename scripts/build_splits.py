@@ -25,6 +25,7 @@ from forget_me.utils.config import PATHS
 from forget_me.utils.hashing import sha256_file
 
 MANIFEST = PATHS.manifests / "images.csv"
+NEAR_CSV = PATHS.root / "data" / "duplicates" / "near.csv"
 SPLITS = PATHS.splits / "splits.json"
 SPLITS_SHA = PATHS.splits / "splits.json.sha256"
 TARGETS = PATHS.splits / "targets.json"
@@ -47,6 +48,14 @@ def read_manifest() -> list[dict]:
     return rows
 
 
+def read_pairs() -> list[tuple[str, str]]:
+    """Flagged near-duplicate pairs, in audit order (local file; contains names)."""
+    if not NEAR_CSV.is_file():
+        return []
+    with NEAR_CSV.open(encoding="utf-8", newline="") as fh:
+        return [(row["path_a"], row["path_b"]) for row in csv.DictReader(fh)]
+
+
 def write_sidecar(path: Path) -> str:
     digest = sha256_file(path)
     rel = path.relative_to(PATHS.root).as_posix()
@@ -56,10 +65,19 @@ def write_sidecar(path: Path) -> str:
 
 def main() -> int:
     rows = read_manifest()
-    classes, splits = build_splits(rows, min_images=MIN_IMAGES, split_seed=SPLIT_SEED)
+    pairs = read_pairs()
+    classes, splits, repairs = build_splits(
+        rows,
+        min_images=MIN_IMAGES,
+        split_seed=SPLIT_SEED,
+        flagged_pairs=pairs,
+    )
     totals = {partition: len(splits[partition]) for partition in PARTITIONS}
 
     print(f"identities={len(classes)} images={sum(totals.values())} totals={totals}")
+    print(f"repaired cross-partition pairs={len(repairs)}")
+    for a, b, non_train, replacement in repairs:
+        print(f"  {non_train} -> train; {replacement} -> vacated  (pair {a} <-> {b})")
     if totals != EXPECTED_TOTALS:
         print(f"ERROR: split totals {totals} != expected {EXPECTED_TOTALS}; stopping.")
         return 2

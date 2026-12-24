@@ -87,10 +87,15 @@ def split_identity(files, rng):
   only.
 - Rule from SPRINTS §1.2/§4.1: exact or **confirmed** near duplicates must end in the
   same partition. Flagged pairs are for human review.
-- Status at Gate 1: review pending. If a pair is confirmed as a duplicate, the split is
-  rebuilt so both images share a partition, re-hashed, and committed as a new sidecar;
-  the regeneration test must still pass. The re-split rule will be agreed and recorded
-  here before any rebuild.
+- Status at Gate 1: the 4 cross-partition pairs (#4, #5, #7, #14) were confirmed as
+  duplicates. `apply_duplicate_repair()` implements the agreed rule inside the split
+  function: for each pair in order, move the non-train image into train, then move one
+  train image of the same identity that is in no flagged pair into the vacated partition
+  (`np.random.default_rng(42)`, one RNG reused). Per-identity partition totals are
+  asserted unchanged; the global totals stay 1,823 / 299 / 299 / 602. The regenerated
+  `splits.json` SHA-256 is `2659185d412d8868c239ea98246c35c8ecdcd72d9158b220ceac44d7becd3955`
+  (see `data/splits/splits.json.sha256`). Regeneration requires the local
+  `data/duplicates/near.csv` because the pair list contains names.
 
 ## 7. Preprocessing (for the record; implementation in Sprint 2)
 

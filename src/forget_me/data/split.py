@@ -35,15 +35,95 @@ def select_identities(rows: Iterable[Mapping[str, str]], min_images: int = 20) -
     return sorted(name for name, n in counts.items() if n >= min_images)
 
 
+REPAIR_SEED = 42
+
+
+def _partition_of(splits: dict[str, list[dict]], path: str) -> str | None:
+    for partition, samples in splits.items():
+        if any(sample["path"] == path for sample in samples):
+            return partition
+    return None
+
+
+def _relocate(splits: dict[str, list[dict]], path: str, target: str) -> None:
+    for samples in splits.values():
+        for index, sample in enumerate(samples):
+            if sample["path"] == path:
+                del samples[index]
+                sample["partition"] = target
+                splits[target].append(sample)
+                return
+    raise KeyError(path)
+
+
+def _per_identity_counts(splits: dict[str, list[dict]]) -> dict[int, Counter]:
+    counts: dict[int, Counter] = defaultdict(Counter)
+    for samples in splits.values():
+        for sample in samples:
+            counts[sample["class_index"]][sample["partition"]] += 1
+    return counts
+
+
+def apply_duplicate_repair(
+    splits: dict[str, list[dict]],
+    pairs: Iterable[tuple[str, str]],
+    seed: int = REPAIR_SEED,
+) -> list[tuple[str, str, str, str]]:
+    """Resolve cross-partition flagged pairs with the Gate 1 rule.
+
+    For each pair in the given order: move the non-train image into train, then
+    move one train image of the same identity that belongs to no flagged pair
+    into the vacated partition. One RNG (default_rng(seed)) is reused for all
+    picks, so the result is fully deterministic. Pairs that are already in the
+    same partition, or whose images are outside the 20+ subset, are skipped.
+    """
+    pairs = list(pairs)
+    flagged = {path for pair in pairs for path in pair}
+    rng = np.random.default_rng(seed)
+    repaired: list[tuple[str, str, str, str]] = []
+
+    for pair in pairs:
+        a, b = pair
+        pa, pb = _partition_of(splits, a), _partition_of(splits, b)
+        if pa is None or pb is None or pa == pb:
+            continue
+        if pa == "train":
+            non_train, vacated = b, pb
+        elif pb == "train":
+            non_train, vacated = a, pa
+        else:
+            raise ValueError(f"pair {pair} has no train image; the Gate 1 rule is undefined")
+
+        _relocate(splits, non_train, "train")
+        class_index = next(
+            sample["class_index"] for sample in splits["train"] if sample["path"] == non_train
+        )
+        candidates = [
+            sample["path"]
+            for sample in splits["train"]
+            if sample["class_index"] == class_index and sample["path"] not in flagged
+        ]
+        if not candidates:
+            raise RuntimeError(f"no unpaired train image for class {class_index}")
+        replacement = candidates[int(rng.integers(len(candidates)))]
+        _relocate(splits, replacement, vacated)
+        repaired.append((a, b, non_train, replacement))
+
+    return repaired
+
+
 def build_splits(
     rows: Iterable[Mapping[str, str]],
     min_images: int = 20,
     split_seed: int = 42,
-) -> tuple[list[dict], dict[str, list[dict]]]:
-    """Return (classes, splits) for the 20+ subset.
+    flagged_pairs: Iterable[tuple[str, str]] = (),
+) -> tuple[list[dict], dict[str, list[dict]], list[tuple[str, str, str, str]]]:
+    """Return (classes, splits, repairs) for the 20+ subset.
 
     One rng is created and reused while looping identities in class-index order,
-    exactly as specified in SPRINTS §4.1.
+    exactly as specified in SPRINTS §4.1. `flagged_pairs` are the near-duplicate
+    pairs from the audit; cross-partition pairs are resolved by the Gate 1 rule
+    (see apply_duplicate_repair) before the document is built.
     """
     rows = list(rows)
     identities = select_identities(rows, min_images)
@@ -77,7 +157,17 @@ def build_splits(
                         "partition": partition,
                     }
                 )
-    return classes, splits
+
+    before = _per_identity_counts(splits)
+    repairs = (
+        apply_duplicate_repair(splits, flagged_pairs, seed=REPAIR_SEED)
+        if flagged_pairs
+        else []
+    )
+    if _per_identity_counts(splits) != before:
+        raise RuntimeError("duplicate repair changed a per-identity partition total")
+
+    return classes, splits, repairs
 
 
 def select_targets(

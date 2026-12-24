@@ -33,6 +33,23 @@ frozen decision (SPRINTS §2) must be logged here and affected runs repeated.
   mutate the filesystem.
 - **Impact:** none for the current scripts, all of which mkdir before writing.
 
+## D-003 — Cross-partition near-duplicate pairs resolved inside the split function (Gate 1)
+
+- **Decision (user, Gate 1):** treat the 4 cross-partition pairs (#4, #5, #7, #14) as
+  duplicates. For each, in the listed order: move the pair's non-train image into
+  train, and move one train image of the same identity that is in no flagged pair into
+  the vacated partition. Pick with `np.random.default_rng(42)`. Totals stay
+  1,823 / 299 / 299 / 602, globally and per identity.
+- **Actual:** `apply_duplicate_repair()` in `src/forget_me/data/split.py`, called by
+  `build_splits(..., flagged_pairs=...)`. One RNG is created once and consumed in pair
+  order; the per-identity partition counts are asserted unchanged before/after. The pair
+  list comes from the local `data/duplicates/near.csv` (contains names), so
+  regeneration requires that local file.
+- **Impact:** `splits.json` SHA-256 changed from `ea3d8e71…` to
+  `2659185d412d8868c239ea98246c35c8ecdcd72d9158b220ceac44d7becd3955`; the sidecar,
+  the regeneration test and the new same-partition test were updated. No training runs
+  exist yet.
+
 ## Corrections (not deviations)
 
 - PLAN.md §15 items 3 and 6 were corrected per SPRINTS §3.3: 1911.04933 is

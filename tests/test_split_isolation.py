@@ -1,8 +1,9 @@
 """Sprint 1.4 - split regeneration and isolation checks.
 
-The split is rebuilt from `data/raw/lfw_home/lfw_funneled` (not from the local
-splits.json) and compared with the committed SHA-256 sidecar. All tests skip when
-the LFW data or the sidecar is absent, so a fresh clone without data still passes.
+The split is rebuilt from `data/raw/lfw_home/lfw_funneled` plus the local duplicate
+report (the Gate 1 repair depends on it), and compared with the committed SHA-256
+sidecar. All tests skip when the LFW data, the sidecar or the report is absent, so
+a fresh clone without data still passes.
 """
 
 from __future__ import annotations
@@ -20,12 +21,13 @@ DATA = PATHS.raw / "lfw_home" / "lfw_funneled"
 SIDECAR = PATHS.splits / "splits.json.sha256"
 SPLITS = PATHS.splits / "splits.json"
 MANIFEST = PATHS.manifests / "images.csv"
+NEAR_CSV = PATHS.root / "data" / "duplicates" / "near.csv"
 
 requires_data = pytest.mark.skipif(
-    not (DATA.is_dir() and SIDECAR.is_file()),
+    not (DATA.is_dir() and SIDECAR.is_file() and NEAR_CSV.is_file()),
     reason=(
-        "LFW data or splits.json.sha256 absent "
-        "(run scripts/audit_lfw.py and scripts/build_splits.py)"
+        "LFW data, split sidecar or duplicate report absent "
+        "(run scripts/audit_lfw.py, scripts/audit_duplicates.py and scripts/build_splits.py)"
     ),
 )
 
@@ -37,11 +39,16 @@ def _rows_from_disk() -> list[dict]:
     ]
 
 
-def _regenerated() -> tuple[list[dict], dict[str, list[dict]], str]:
-    classes, splits = build_splits(_rows_from_disk())
-    document = build_document(classes, splits)
-    digest = hashlib.sha256(dumps(document).encode("utf-8")).hexdigest()
-    return classes, splits, digest
+def _flagged_pairs() -> list[tuple[str, str]]:
+    with NEAR_CSV.open(encoding="utf-8", newline="") as fh:
+        return [(row["path_a"], row["path_b"]) for row in csv.DictReader(fh)]
+
+
+def _regenerated() -> tuple[list[dict], dict[str, list[dict]], list[tuple[str, str, str, str]]]:
+    classes, splits, repairs = build_splits(
+        _rows_from_disk(), flagged_pairs=_flagged_pairs()
+    )
+    return classes, splits, repairs
 
 
 def _committed_digest() -> str:
@@ -50,7 +57,9 @@ def _committed_digest() -> str:
 
 @requires_data
 def test_regenerated_split_matches_committed_hash() -> None:
-    _, _, digest = _regenerated()
+    classes, splits, _ = _regenerated()
+    document = build_document(classes, splits)
+    digest = hashlib.sha256(dumps(document).encode("utf-8")).hexdigest()
     assert digest == _committed_digest()
 
 
@@ -58,8 +67,11 @@ def test_regenerated_split_matches_committed_hash() -> None:
 def test_local_splits_json_matches_regeneration() -> None:
     if not SPLITS.is_file():
         pytest.skip("splits.json not present locally")
-    _, _, digest = _regenerated()
-    assert hashlib.sha256(SPLITS.read_bytes()).hexdigest() == digest
+    classes, splits, _ = _regenerated()
+    document = build_document(classes, splits)
+    assert hashlib.sha256(SPLITS.read_bytes()).hexdigest() == hashlib.sha256(
+        dumps(document).encode("utf-8")
+    ).hexdigest()
 
 
 @requires_data
@@ -89,3 +101,19 @@ def test_no_exact_duplicate_across_partitions() -> None:
 
     clashes = {digest: partitions for digest, partitions in owners.items() if len(partitions) > 1}
     assert not clashes, f"{len(clashes)} image hashes span multiple partitions"
+
+
+@requires_data
+def test_every_in_split_flagged_pair_shares_partition() -> None:
+    _, splits, _ = _regenerated()
+    partitions = {
+        sample["path"]: sample["partition"]
+        for samples in splits.values()
+        for sample in samples
+    }
+    checked = 0
+    for a, b in _flagged_pairs():
+        if a in partitions and b in partitions:
+            checked += 1
+            assert partitions[a] == partitions[b], f"flagged pair crosses partitions: {a} / {b}"
+    assert checked > 0, "no flagged pair is inside the 62-identity split"
