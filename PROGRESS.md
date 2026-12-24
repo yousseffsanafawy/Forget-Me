@@ -1,6 +1,7 @@
 # PROGRESS — FORGET ME
 
-Updated: 2026-12-24 · Sprint 1 · tasks 1.1–1.5 done, HUMAN GATE 1 pending
+Updated: 2026-12-24 · Sprint 1 closed (Gate 1 approved and applied); Sprint 2 code and
+notebook ready, full pilot not run (no local GPU)
 
 ## Done
 
@@ -27,7 +28,8 @@ Updated: 2026-12-24 · Sprint 1 · tasks 1.1–1.5 done, HUMAN GATE 1 pending
   62 identities / 3,023 images, totals 1,823 train / 299 val / 299 probe / 602 test
   (exactly the SPRINTS expectation). D2 targets: P25, P21, P24, P05, P58 in that order,
   pilot P25; excluded largest P14; 12 candidates at 50+. `splits.json` SHA-256
-  `ea3d8e7142cbca57a1a6f00ea3602aadab01e74ab131e9237b6eae5f779f7216` (committed sidecar);
+  `ea3d8e7142cbca57a1a6f00ea3602aadab01e74ab131e9237b6eae5f779f7216` (committed sidecar,
+  pre-repair; the Gate 1 repair below replaced it);
   `targets.json` holds public IDs only. Names appear only in local
   `splits.json` / `name_map.json` (git-ignored).
 - **1.4 tests** (`tests/test_data_manifest.py`, `tests/test_split_isolation.py`):
@@ -45,19 +47,19 @@ Updated: 2026-12-24 · Sprint 1 · tasks 1.1–1.5 done, HUMAN GATE 1 pending
 
 ## Next
 
-- Gate 1 approved: D1–D8, targets P25/P21/P24/P05/P58, and the 4 cross-partition pairs
-  resolved as described above.
-- Sprint 2 on branch `sprint-2`: dataset/transforms, model + head mapping, Original/Retrain
-  trainers, validation metrics + τ, pilot (P25, seed 0), and the Colab/Kaggle notebook
-  (clone, download LFW, verify split hash, run pilot, save artifacts to persistent storage).
+- Sprint 2 is implemented and committed on `sprint-2` (2.1–2.5): dataset/model, trainers,
+  metrics/τ, CLIs and `notebooks/pilot_colab.ipynb`. The full 15-epoch pilot was not run
+  (no local GPU); the notebook is ready for the user to run on Colab/Kaggle.
+- After the user runs the notebook, report the two run folders' `val_metrics.json`, then
+  evaluation on the frozen split (SPRINTS 2.4/3). No code change is needed to start.
 
 ## Open problems / decisions
 
 - `data/splits/splits.json`, manifests and duplicate reports are git-ignored because their
   paths contain names; only `*.sha256` sidecars and name-free `targets.json` are committed.
-  Recorded in `docs/DEVIATIONS.md` (to be written with 1.5).
-- No commits exist on `sprint-1` yet; the initial Sprint 0 work is on `main`
-  (`55546ae`, plus the approved-changes commit `b51ab84`).
+  Recorded in `docs/DEVIATIONS.md` (D-001, D-002, D-003).
+- Sprint 1 is merged into `main` and pushed (`f902071`). Sprint 2 work is on `sprint-2`
+  (`054a58f`, `bb4ab44`, `68727a9`) plus the notebook commit.
 
 ## Commands run (real output)
 
@@ -73,3 +75,18 @@ Updated: 2026-12-24 · Sprint 1 · tasks 1.1–1.5 done, HUMAN GATE 1 pending
 ```
 
 Environment: Windows, Python 3.13.5 (uv venv), CPU-only PyTorch. No GPU.
+
+### Latest verification (Sprint 2, 2026-12-24)
+
+```
+.venv/Scripts/python.exe scripts/build_splits.py
+  -> identities=62 images=3023 totals={'train': 1823, 'val': 299, 'probe': 299, 'test': 602}
+  -> repaired cross-partition pairs=4
+  -> splits sha256=2659185d412d8868c239ea98246c35c8ecdcd72d9158b220ceac44d7becd3955
+.venv/Scripts/ruff.exe check .            -> All checks passed!
+.venv/Scripts/python.exe -m pytest -q      -> 22 passed
+smoke: train_original --limit 64 --epochs 1; train_retrained --target P25 --limit 64 --epochs 1
+  -> artifacts/_smoke/original_P25_s0_<hash>, artifacts/_smoke/retrain_P25_s0_<hash>
+  -> meta: num_classes 62/61, split_sha256 2659185d..., status complete
+no-near.csv fallback: build_splits.py -> same hash 2659185d..., 4 repairs
+```
