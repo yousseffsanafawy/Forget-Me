@@ -1,45 +1,48 @@
 # PROGRESS — FORGET ME
 
-Updated: 2026-12-24 · Sprint 0 (Scaffold)
+Updated: 2026-12-24 · Sprint 1 · task 1.1 done, 1.2 next
 
 ## Done
 
-- Sprint 0 scaffold: repository tree, `README.md`, `.gitignore`, `requirements.txt`,
-  `pyproject.toml`, config templates, and the `utils/` helpers (config loading, hashing,
-  seeding) required by SPRINTS 0.1–0.4.
-- Fixed three blockers found while checking the Sprint 0 acceptance:
-  - `PROJECT_ROOT` resolved one level too high (`src/` instead of the repo root), so every
-    config path pointed inside `src/configs/...`.
-  - `src/forget_me/utils/__init__.py` imported a non-existent `hash_file` from `hashing.py`,
-    so `import forget_me` failed.
-  - Lint: import order (I001), line length (E501), unnecessary `open(..., "r")` (UP015).
-- Added `tests/test_smoke.py` (4 checks: imports/paths, config load, canonical JSON
-  determinism, CPU seed reproducibility).
+- Sprint 0 (Scaffold): tree, README, .gitignore, requirements/pyproject, config/hash/seed
+  helpers, `tests/test_smoke.py`. Acceptance: pytest 4 passed, ruff clean, editable install.
+- Approved Sprint 0 changes applied and committed on `main` (b51ab84): name-redaction
+  gitignore policy, `Paths` no longer creates directories on import, PLAN.md §15 citations
+  corrected.
+- **1.1 LFW download and audit** (`scripts/audit_lfw.py`, `docs/DATA_AUDIT.md`):
+  - downloaded `lfw-funneled.tgz` = 243,346,528 bytes (232.1 MiB); extracted dataset
+    250,937,116 bytes (239.3 MiB) on disk
+  - 13,233 images / 5,749 identities (matches the documented totals; the script stops
+    with exit 2 if they ever differ)
+  - manifest `data/manifests/images.csv` (local, names) SHA-256
+    `8637e21f082fe283218899ccbd9358340939dec8c8a3055a87b49bea6f4ae78a`,
+    recorded in `data/manifests/images.csv.sha256` (committed, no names)
+  - counts: 20+ → 62 identities / 3,023 images (split 1,823/299/299/602);
+    50+ → 12 / 1,560; 100+ → 5 / 1,140
 
 ## Next
 
-- Sprint 1 — data audit and splits (`scripts/audit_lfw.py`, `docs/DATA_AUDIT.md`,
-  duplicate audit, `targets.json` + `data/splits/splits.json`, split tests,
-  `docs/DATA_PROTOCOL.md`), ending at HUMAN GATE 1.
+- 1.2 duplicate audit (exact SHA-256 + phash ≤ 4) → local pair lists + committed sidecars.
 
 ## Open problems / decisions
 
-- `.gitignore` previously ignored `data/manifests/` and `data/splits/` entirely, which would
-  have prevented committing `splits.json` / `targets.json` (SPRINTS 1.3, PLAN §8). Those two
-  ignores were removed; `data/raw/` stays ignored.
-- The workspace `.venv` was created with `uv` and has no `pip`; README now documents
-  `uv pip install ...` as the alternative.
-- No commits exist yet (repository has zero commits). SPRINTS 10 asks for a `sprint-N` branch
-  commit per passing task and a merge only after review; no commit was made because none was
-  explicitly requested.
+- `data/splits/splits.json`, manifests and duplicate reports are git-ignored because their
+  paths contain names; only `*.sha256` sidecars and name-free `targets.json` are committed.
+  Recorded in `docs/DEVIATIONS.md` (to be written with 1.5).
+- No commits exist on `sprint-1` yet; the initial Sprint 0 work is on `main`
+  (`55546ae`, plus the approved-changes commit `b51ab84`).
 
 ## Commands run (real output)
 
 ```
-.venv/Scripts/ruff.exe check .                       -> All checks passed!
-.venv/Scripts/python.exe -m pytest -q                -> 4 passed
-uv pip install -e . --python .venv/Scripts/python.exe -> installed forget-me==0.1.0
-.venv/Scripts/python.exe -c "import torch, sklearn"  -> torch 2.16.0+cpu, sklearn 1.9.1
+.venv/Scripts/python.exe scripts/audit_lfw.py      # after clean re-download
+  -> Downloaded LFW funneled archive: 243346528 bytes
+  -> images=13233 identities=5749 bytes=250937116
+  -> manifest sha256=8637e21f082fe283218899ccbd9358340939dec8c8a3055a87b49bea6f4ae78a
+  -> wrote docs/DATA_AUDIT.md            (exit 0)
+.venv/Scripts/ruff.exe check scripts/audit_lfw.py  -> All checks passed!
+.venv/Scripts/python.exe -m pytest -q              -> 4 passed
+.venv/Scripts/ruff.exe check .                     -> All checks passed!
 ```
 
-Environment: Windows, Python 3.13.5 (venv), CPU-only PyTorch. No GPU, no dataset download yet.
+Environment: Windows, Python 3.13.5 (uv venv), CPU-only PyTorch. No GPU.
