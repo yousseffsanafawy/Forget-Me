@@ -1,0 +1,24 @@
+# Template only. Numeric values are frozen at Gate 2 — this file is not a source of them.
+
+data_source:
+  library: scikit-learn
+  function: fetch_lfw_people
+  funneled: true
+  data_home: data/raw
+  download_if_missing: true
+  # Recorded at Gate 1: source/version, retrieval date, terms review, attribution.
+
+subset:
+  # Threshold options are measured by Sprint 1; the approved decision is written to docs/DECISIONS.md.
+  min_images_per_identity: null
+  identities_expected: null
+
+preprocessing:
+  crop_box: [78, 70, 172, 195]
+  pad_size: 125
+  resize_size: 224
+  interpolation: bilinear
+  normalize: imagenet
+  train_augmentation:
+    horizontal_flip: true
+    random_resized_crop_scale: [0.85, 1.0]

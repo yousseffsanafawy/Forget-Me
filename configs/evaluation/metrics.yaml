@@ -1,0 +1,39 @@
+# Template only. Numeric values are frozen at Gate 2 — this file is not a source of them.
+
+metrics:
+  rejection_threshold:
+    rule: per_model_5th_percentile_max_softmax_on_retain_validation
+  forgetting:
+    target_top1_rate: true
+    target_confidence_distribution: true
+    unknown_vs_known_shares: true
+    confusion_on_forget_images: true
+  retention:
+    accuracy: true
+    macro_accuracy: true
+    macro_f1: true
+    per_identity_accuracy: true
+    confusion_matrix: true
+    rejection_rate: true
+  reference_similarity:
+    agreement_with_retrain: true
+    retained_performance_difference: true
+    linear_cka_layer: avgpool_512
+    forget_output_behavior: true
+  linear_probe:
+    model: logistic_regression
+    C: 1.0
+    class_weight: balanced
+    max_iter: 5000
+    target: target_vs_others
+    features: avgpool_512
+  membership_inference:
+    status: exploratory
+    score: max_softmax
+    members: target_train
+    non_members: target_test
+    primary_statistic: roc_auc
+  efficiency:
+    timer: wall_clock_cuda_sync
+    includes_loading_and_validation: false
+    salun_mask_time_separate: true

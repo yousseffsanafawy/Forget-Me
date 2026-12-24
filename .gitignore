@@ -1,0 +1,34 @@
+# ---- environment ----
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# ---- data: raw images and downloaded archives stay local ----
+data/raw/
+
+# manifests/ and splits/ hold only pseudonymous metadata (paths, class ids,
+# public IDs) and are tracked so the split is reproducible from the repo.
+
+# ---- generated artifacts: checkpoints, runs, plots, reports ----
+artifacts/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.h5
+runs/
+*.log
+
+# ---- name-to-ID maps and other personal metadata stay local ----
+name_map.json
+*name_map*.json
+lfw-names.txt
+
+# ---- local paths in files that might be committed ----
+*.local.yaml

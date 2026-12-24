@@ -1,0 +1,29 @@
+# Template only. Numeric values are frozen at Gate 2 — this file is not a source of them.
+
+architecture: resnet18
+pretrained:
+  weights: torchvision.models.ResNet18_Weights.IMAGENET1K_V1
+  weights_file: resnet18-f37072fd.pth
+  identifier: IMAGENET1K_V1
+head:
+  original: 62          # K = selected identities (Sprint 1 decision)
+  retrained: 61         # K-1 for a target-specific retrain
+optimizer:
+  name: adamw
+  lr: null
+  weight_decay: null
+schedule:
+  epochs: null
+  scheduler: cosine
+loss: cross_entropy
+class_weights:
+  rule: proportional_to_inverse_train_count
+  mean_weight: 1.0
+checkpoint_rule: best_validation_macro_f1
+loader:
+  num_workers: 0
+  batch_size: null
+  never_emit_batch_of_size_1: true
+deterministic:
+  split_seed: 42
+  training_seeds: [0, 1, 2]
