@@ -20,6 +20,7 @@ data/manifests/*
 data/duplicates/*
 !data/manifests/*.sha256
 !data/duplicates/*.sha256
+!data/duplicates/near_pairs_sha256.csv
 
 # ---- generated artifacts: checkpoints, runs, plots, reports ----
 artifacts/

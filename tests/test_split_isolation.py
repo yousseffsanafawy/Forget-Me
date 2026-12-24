@@ -22,9 +22,10 @@ SIDECAR = PATHS.splits / "splits.json.sha256"
 SPLITS = PATHS.splits / "splits.json"
 MANIFEST = PATHS.manifests / "images.csv"
 NEAR_CSV = PATHS.root / "data" / "duplicates" / "near.csv"
+PAIR_HASHES = PATHS.root / "data" / "duplicates" / "near_pairs_sha256.csv"
 
 requires_data = pytest.mark.skipif(
-    not (DATA.is_dir() and SIDECAR.is_file() and NEAR_CSV.is_file()),
+    not (DATA.is_dir() and SIDECAR.is_file() and (NEAR_CSV.is_file() or PAIR_HASHES.is_file())),
     reason=(
         "LFW data, split sidecar or duplicate report absent "
         "(run scripts/audit_lfw.py, scripts/audit_duplicates.py and scripts/build_splits.py)"
@@ -40,8 +41,21 @@ def _rows_from_disk() -> list[dict]:
 
 
 def _flagged_pairs() -> list[tuple[str, str]]:
-    with NEAR_CSV.open(encoding="utf-8", newline="") as fh:
-        return [(row["path_a"], row["path_b"]) for row in csv.DictReader(fh)]
+    if NEAR_CSV.is_file():
+        with NEAR_CSV.open(encoding="utf-8", newline="") as fh:
+            return [(row["path_a"], row["path_b"]) for row in csv.DictReader(fh)]
+    digest_to_path = {
+        row["sha256"]: row["relative_path"]
+        for row in csv.DictReader(MANIFEST.open(encoding="utf-8", newline=""))
+    }
+    pairs = []
+    with PAIR_HASHES.open(encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            a = digest_to_path.get(row["sha256_a"])
+            b = digest_to_path.get(row["sha256_b"])
+            if a and b:
+                pairs.append((a, b))
+    return pairs
 
 
 def _regenerated() -> tuple[list[dict], dict[str, list[dict]], list[tuple[str, str, str, str]]]:

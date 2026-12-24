@@ -26,6 +26,7 @@ from forget_me.utils.hashing import sha256_file
 
 MANIFEST = PATHS.manifests / "images.csv"
 NEAR_CSV = PATHS.root / "data" / "duplicates" / "near.csv"
+PAIR_HASHES = PATHS.root / "data" / "duplicates" / "near_pairs_sha256.csv"
 SPLITS = PATHS.splits / "splits.json"
 SPLITS_SHA = PATHS.splits / "splits.json.sha256"
 TARGETS = PATHS.splits / "targets.json"
@@ -49,11 +50,29 @@ def read_manifest() -> list[dict]:
 
 
 def read_pairs() -> list[tuple[str, str]]:
-    """Flagged near-duplicate pairs, in audit order (local file; contains names)."""
-    if not NEAR_CSV.is_file():
-        return []
-    with NEAR_CSV.open(encoding="utf-8", newline="") as fh:
-        return [(row["path_a"], row["path_b"]) for row in csv.DictReader(fh)]
+    """Flagged pairs in audit order.
+
+    Uses the local name-bearing report when present; otherwise the committed
+    name-free SHA-256 pair list, resolved through the manifest, so a fresh clone
+    or Colab session can rebuild the same split.
+    """
+    if NEAR_CSV.is_file():
+        with NEAR_CSV.open(encoding="utf-8", newline="") as fh:
+            return [(row["path_a"], row["path_b"]) for row in csv.DictReader(fh)]
+    if PAIR_HASHES.is_file() and MANIFEST.is_file():
+        digest_to_path = {
+            row["sha256"]: row["relative_path"]
+            for row in csv.DictReader(MANIFEST.open(encoding="utf-8", newline=""))
+        }
+        pairs = []
+        with PAIR_HASHES.open(encoding="utf-8", newline="") as fh:
+            for row in csv.DictReader(fh):
+                a = digest_to_path.get(row["sha256_a"])
+                b = digest_to_path.get(row["sha256_b"])
+                if a and b:
+                    pairs.append((a, b))
+        return pairs
+    return []
 
 
 def write_sidecar(path: Path) -> str:
