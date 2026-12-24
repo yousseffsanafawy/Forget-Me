@@ -1,6 +1,6 @@
 # PROGRESS — FORGET ME
 
-Updated: 2026-12-24 · Sprint 1 · task 1.1 done, 1.2 next
+Updated: 2026-12-24 · Sprint 1 · tasks 1.1–1.5 done, HUMAN GATE 1 pending
 
 ## Done
 
@@ -20,9 +20,9 @@ Updated: 2026-12-24 · Sprint 1 · task 1.1 done, 1.2 next
   - counts: 20+ → 62 identities / 3,023 images (split 1,823/299/299/602);
     50+ → 12 / 1,560; 100+ → 5 / 1,140
   - **1.2 duplicate audit** (`scripts/audit_duplicates.py`): 0 exact SHA-256 pairs,
-      14 near-duplicate pairs at phash Hamming ≤ 4 (two are within a single identity; the rest
-      cross identities). Pair lists are local (`data/duplicates/*.csv`, names) with committed
-      `.sha256` sidecars; human review is the next step at Gate 1.
+    14 near-duplicate pairs at phash Hamming ≤ 4 (12 within a single identity,
+    2 cross-identity). Pair lists are local (`data/duplicates/*.csv`, names) with
+    committed `.sha256` sidecars; human review is the next step at Gate 1.
 - **1.3 split and targets** (`src/forget_me/data/split.py`, `scripts/build_splits.py`):
   62 identities / 3,023 images, totals 1,823 train / 299 val / 299 probe / 602 test
   (exactly the SPRINTS expectation). D2 targets: P25, P21, P24, P05, P58 in that order,
@@ -34,10 +34,16 @@ Updated: 2026-12-24 · Sprint 1 · task 1.1 done, 1.2 next
   14 passed with data (4 smoke + 6 manifest + 4 split). With `data/raw` hidden the
   data tests skip (7 passed, 7 skipped, exit 0). `test_split_isolation.py` rebuilds the
   split from `data/raw` and compares it to the committed `splits.json.sha256`.
+- **1.5 docs** (`docs/DATA_PROTOCOL.md`, `docs/DEVIATIONS.md`): source/terms/attribution,
+  manifest and split schemas, the exact split function, D2 targets, duplicate policy and
+  the pending review; D-001/D-002 record the gitignore and `Paths` changes.
 
 ## Next
 
-- 1.2 duplicate audit (exact SHA-256 + phash ≤ 4) → local pair lists + committed sidecars.
+- HUMAN GATE 1: review the §2 frozen decisions, the 14 duplicate pairs (local
+  `data/duplicates/near.csv`), and the five targets. If near pairs are confirmed as
+  duplicates, the split is re-based, re-hashed and recommitted before Sprint 2.
+- Sprint 2 (Original/Retrain + validation metrics) starts only after Gate 1 approval.
 
 ## Open problems / decisions
 
