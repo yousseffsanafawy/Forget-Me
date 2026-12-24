@@ -23,6 +23,13 @@ Updated: 2026-12-24 · Sprint 1 · task 1.1 done, 1.2 next
       14 near-duplicate pairs at phash Hamming ≤ 4 (two are within a single identity; the rest
       cross identities). Pair lists are local (`data/duplicates/*.csv`, names) with committed
       `.sha256` sidecars; human review is the next step at Gate 1.
+- **1.3 split and targets** (`src/forget_me/data/split.py`, `scripts/build_splits.py`):
+  62 identities / 3,023 images, totals 1,823 train / 299 val / 299 probe / 602 test
+  (exactly the SPRINTS expectation). D2 targets: P25, P21, P24, P05, P58 in that order,
+  pilot P25; excluded largest P14; 12 candidates at 50+. `splits.json` SHA-256
+  `ea3d8e7142cbca57a1a6f00ea3602aadab01e74ab131e9237b6eae5f779f7216` (committed sidecar);
+  `targets.json` holds public IDs only. Names appear only in local
+  `splits.json` / `name_map.json` (git-ignored).
 
 ## Next
 
