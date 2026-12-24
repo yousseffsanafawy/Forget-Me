@@ -30,6 +30,10 @@ Updated: 2026-12-24 · Sprint 1 · task 1.1 done, 1.2 next
   `ea3d8e7142cbca57a1a6f00ea3602aadab01e74ab131e9237b6eae5f779f7216` (committed sidecar);
   `targets.json` holds public IDs only. Names appear only in local
   `splits.json` / `name_map.json` (git-ignored).
+- **1.4 tests** (`tests/test_data_manifest.py`, `tests/test_split_isolation.py`):
+  14 passed with data (4 smoke + 6 manifest + 4 split). With `data/raw` hidden the
+  data tests skip (7 passed, 7 skipped, exit 0). `test_split_isolation.py` rebuilds the
+  split from `data/raw` and compares it to the committed `splits.json.sha256`.
 
 ## Next
 
