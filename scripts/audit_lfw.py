@@ -48,7 +48,15 @@ EXPECTED_IMAGES = 13_233
 EXPECTED_IDENTITIES = 5_749
 THRESHOLDS = (20, 50, 100)
 HIST_BINS = [
-    (1, 9), (10, 19), (20, 29), (30, 49), (50, 99), (100, 149), (150, 199), (200, 299), (300, 10**6)
+    (1, 9),
+    (10, 19),
+    (20, 29),
+    (30, 49),
+    (50, 99),
+    (100, 149),
+    (150, 199),
+    (200, 299),
+    (300, 10**6),
 ]
 
 
@@ -79,7 +87,7 @@ def _download() -> dict:
         raise RuntimeError(f"LFW download failed:\n{proc.stderr[-2000:]}")
     for line in proc.stdout.splitlines():
         if line.startswith("LFW_CHILD "):
-            info = json.loads(line[len("LFW_CHILD "):])
+            info = json.loads(line[len("LFW_CHILD ") :])
             if info.get("tarball_bytes"):
                 DOWNLOAD_MARKER.parent.mkdir(parents=True, exist_ok=True)
                 DOWNLOAD_MARKER.write_text(json.dumps(info), encoding="utf-8")

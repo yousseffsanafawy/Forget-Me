@@ -25,3 +25,8 @@ target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+# Notebooks are run top-to-bottom; import grouping and long print paths are not
+# correctness issues there, so they are exempt while the rest of the repo stays strict.
+[tool.ruff.lint.per-file-ignores]
+"notebooks/*.ipynb" = ["E401", "I001", "E501", "F401"]

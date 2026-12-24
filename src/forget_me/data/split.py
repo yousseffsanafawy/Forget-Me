@@ -160,9 +160,7 @@ def build_splits(
 
     before = _per_identity_counts(splits)
     repairs = (
-        apply_duplicate_repair(splits, flagged_pairs, seed=REPAIR_SEED)
-        if flagged_pairs
-        else []
+        apply_duplicate_repair(splits, flagged_pairs, seed=REPAIR_SEED) if flagged_pairs else []
     )
     if _per_identity_counts(splits) != before:
         raise RuntimeError("duplicate repair changed a per-identity partition total")
