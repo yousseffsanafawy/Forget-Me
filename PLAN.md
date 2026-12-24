@@ -627,13 +627,13 @@ Read primary sources before implementing a method. Record exact paper version, p
    Paper: https://arxiv.org/abs/2310.12508  
    ICLR proceedings: https://proceedings.iclr.cc/paper_files/paper/2024/hash/ec4d2e436794d1bf55ca83f5ebb31887-Abstract-Conference.html  
    Official implementation: https://github.com/OPTML-Group/Unlearn-Saliency
-3. **Randomized-label / selective forgetting background:** *Eternal Sunshine of the Spotless Net: Selective Forgetting in Deep Networks*.  
+3. **Selective forgetting (background only — not the source of the random-label baseline):** *Eternal Sunshine of the Spotless Net: Selective Forgetting in Deep Networks* (Golatkar et al.).  
    https://arxiv.org/abs/1911.04933
 4. **Membership inference:** Shokri et al., *Membership Inference Attacks Against Machine Learning Models*.  
    https://arxiv.org/abs/1610.05820
 5. **ResNet:** He et al., *Deep Residual Learning for Image Recognition*.  
    https://arxiv.org/abs/1512.03385
-6. **SISA:** *Making AI Forget You: Data Deletion in Machine Learning*.  
+6. **Machine Unlearning (the SISA system):** *Machine Unlearning* (Bourtoule et al.).  
    https://arxiv.org/abs/1912.03817
 7. **SCRUB:** *Towards Unbounded Machine Unlearning*. Optional related work; not a core implementation requirement.  
    https://arxiv.org/abs/2302.09880

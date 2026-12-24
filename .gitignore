@@ -12,8 +12,14 @@ __pycache__/
 # ---- data: raw images and downloaded archives stay local ----
 data/raw/
 
-# manifests/ and splits/ hold only pseudonymous metadata (paths, class ids,
-# public IDs) and are tracked so the split is reproducible from the repo.
+# ---- files that embed person names in their paths stay local ----
+# Committed instead: <name>.sha256 sidecars (hash only) and targets.json,
+# which uses public IDs (P##) only. See docs/DEVIATIONS.md.
+data/splits/splits.json
+data/manifests/*
+data/duplicates/*
+!data/manifests/*.sha256
+!data/duplicates/*.sha256
 
 # ---- generated artifacts: checkpoints, runs, plots, reports ----
 artifacts/

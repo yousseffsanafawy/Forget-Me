@@ -66,21 +66,5 @@ class Paths:
     reports: Path = PROJECT_ROOT / "artifacts" / "reports"
     docs: Path = PROJECT_ROOT / "docs"
 
-    def __post_init__(self) -> None:
-        for d in (
-            self.configs,
-            self.data,
-            self.manifests,
-            self.splits,
-            self.scripts,
-            self.tests,
-            self.checkpoints,
-            self.runs,
-            self.plots,
-            self.reports,
-            self.docs,
-        ):
-            Path(d).mkdir(parents=True, exist_ok=True)
-
 
 PATHS = Paths()
