@@ -59,9 +59,7 @@ def _flagged_pairs() -> list[tuple[str, str]]:
 
 
 def _regenerated() -> tuple[list[dict], dict[str, list[dict]], list[tuple[str, str, str, str]]]:
-    classes, splits, repairs = build_splits(
-        _rows_from_disk(), flagged_pairs=_flagged_pairs()
-    )
+    classes, splits, repairs = build_splits(_rows_from_disk(), flagged_pairs=_flagged_pairs())
     return classes, splits, repairs
 
 
@@ -83,9 +81,10 @@ def test_local_splits_json_matches_regeneration() -> None:
         pytest.skip("splits.json not present locally")
     classes, splits, _ = _regenerated()
     document = build_document(classes, splits)
-    assert hashlib.sha256(SPLITS.read_bytes()).hexdigest() == hashlib.sha256(
-        dumps(document).encode("utf-8")
-    ).hexdigest()
+    assert (
+        hashlib.sha256(SPLITS.read_bytes()).hexdigest()
+        == hashlib.sha256(dumps(document).encode("utf-8")).hexdigest()
+    )
 
 
 @requires_data
@@ -121,9 +120,7 @@ def test_no_exact_duplicate_across_partitions() -> None:
 def test_every_in_split_flagged_pair_shares_partition() -> None:
     _, splits, _ = _regenerated()
     partitions = {
-        sample["path"]: sample["partition"]
-        for samples in splits.values()
-        for sample in samples
+        sample["path"]: sample["partition"] for samples in splits.values() for sample in samples
     }
     checked = 0
     for a, b in _flagged_pairs():
