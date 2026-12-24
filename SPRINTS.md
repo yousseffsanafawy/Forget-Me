@@ -99,6 +99,7 @@ These versions resolved together with pip on Python 3.13, Linux. If the GPU host
 ```python
 import numpy as np
 
+
 def split_identity(files, rng):
     files = [files[i] for i in rng.permutation(len(files))]
     n = len(files)
@@ -137,10 +138,11 @@ Retrain: same code and settings, target's images removed, 61-way head. Class map
 import torch
 import torch.nn.functional as F
 
+
 def salun_mask(model, forget_loader, keep=0.5, device="cpu"):
     model.eval()
     model.zero_grad()
-    for x, y in forget_loader:            # eval transform, true labels
+    for x, y in forget_loader:  # eval transform, true labels
         F.cross_entropy(model(x.to(device)), y.to(device)).backward()
     params = dict(model.named_parameters())
     flat = torch.cat([p.grad.abs().flatten() for p in params.values()])
@@ -150,6 +152,7 @@ def salun_mask(model, forget_loader, keep=0.5, device="cpu"):
     sizes = [p.numel() for p in params.values()]
     return {n: m.view_as(p) for (n, p), m in zip(params.items(), chosen.split(sizes))}
 
+
 def masked_step(model, optimizer, x, y, mask=None, theta0=None):
     optimizer.zero_grad()
     F.cross_entropy(model(x), y).backward()
@@ -157,7 +160,7 @@ def masked_step(model, optimizer, x, y, mask=None, theta0=None):
         for n, p in model.named_parameters():
             p.grad *= mask[n]
     optimizer.step()
-    if mask is not None:                  # restore unselected weights exactly
+    if mask is not None:  # restore unselected weights exactly
         with torch.no_grad():
             for n, p in model.named_parameters():
                 p.copy_(torch.where(mask[n], p, theta0[n]))

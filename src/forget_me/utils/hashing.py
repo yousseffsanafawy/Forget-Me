@@ -10,9 +10,9 @@ from typing import Any
 
 def canonical_json_bytes(payload: Any) -> bytes:
     """Stable JSON bytes: sorted keys, no spaces, UTF-8."""
-    return json.dumps(
-        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(
+        "utf-8"
+    )
 
 
 def sha256_text(text: str) -> str:
