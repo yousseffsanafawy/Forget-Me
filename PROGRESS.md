@@ -90,3 +90,16 @@ smoke: train_original --limit 64 --epochs 1; train_retrained --target P25 --limi
   -> meta: num_classes 62/61, split_sha256 2659185d..., status complete
 no-near.csv fallback: build_splits.py -> same hash 2659185d..., 4 repairs
 ```
+
+### Pilot hardening (final requirements, 2026-12-24)
+
+- `train.py`/CLIs accept `--run-id`; `run_id` is excluded from `config.yaml` (so the two
+  Original configs are byte-identical) but recorded in `meta.json` together with
+  `commit_sha`, `git_dirty` and the split hash.
+- Smoke: three folders (`original_P25_s0_rep_a_*`, `original_P25_s0_rep_b_*`,
+  `retrain_P25_s0_retrain_*`), identical config hash for the two Originals, macro-F1
+  delta 0.0, checkpoint SHA equal, `commit_sha` = `0945ae439d5b` (dirty at the time).
+- `notebooks/pilot_colab.ipynb` rewritten: token from Secrets via a per-process Git
+  header (never in the URL/config/logs), `git checkout sprint-2` + assert, CUDA/GPU check
+  before training, preserves CUDA torch, reports downloaded vs extracted LFW sizes, runs
+  the three trainings, compares the Originals, and verifies/persists all three folders.

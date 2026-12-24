@@ -34,6 +34,7 @@ class RunConfig:
     num_workers: int = NUM_WORKERS
     limit: int = 0
     out_root: Path = PATHS.runs
+    run_id: str | None = None
 
 
 def _git_commit() -> str:
@@ -41,6 +42,13 @@ def _git_commit() -> str:
         return subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     except Exception:
         return "unknown"
+
+
+def _git_dirty() -> bool:
+    try:
+        return bool(subprocess.check_output(["git", "status", "--porcelain"], text=True).strip())
+    except Exception:
+        return False
 
 
 def _dataset_samples(dataset):
@@ -121,10 +129,12 @@ def execute_run(cfg: RunConfig) -> Path:
 
     config = asdict(cfg)
     config["out_root"] = str(cfg.out_root)
+    config.pop("run_id", None)  # run label is metadata, not a training hyperparameter
     config_text = yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
-    run_dir = cfg.out_root / (
-        f"{cfg.method}_{cfg.target_public_id or 'all'}_s{cfg.seed}_{config_hash_text(config_text)}"
-    )
+    name = f"{cfg.method}_{cfg.target_public_id or 'all'}_s{cfg.seed}"
+    if cfg.run_id:
+        name += f"_{cfg.run_id}"
+    run_dir = cfg.out_root / f"{name}_{config_hash_text(config_text)}"
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "config.yaml").write_text(config_text, encoding="utf-8", newline="\n")
 
@@ -173,6 +183,9 @@ def execute_run(cfg: RunConfig) -> Path:
         "epochs": cfg.epochs,
         "num_classes": num_classes,
         "git_commit": _git_commit(),
+        "commit_sha": _git_commit(),
+        "git_dirty": _git_dirty(),
+        "run_id": cfg.run_id,
         "split_sha256": sha256_file(PATHS.splits / "splits.json"),
         "source_checkpoint": None,
         "output_checkpoint": sha256_file(run_dir / "model.pt"),

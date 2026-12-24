@@ -16,6 +16,7 @@ def main() -> None:
     parser.add_argument("--epochs", type=int, default=15)
     parser.add_argument("--limit", type=int, default=0, help="smoke test: cap images per split")
     parser.add_argument("--out", default=None)
+    parser.add_argument("--run-id", default=None, help="suffix so repeated runs do not overwrite")
     args = parser.parse_args()
 
     cfg = RunConfig(
@@ -25,6 +26,7 @@ def main() -> None:
         epochs=args.epochs,
         limit=args.limit,
         out_root=Path(args.out) if args.out else PATHS.runs,
+        run_id=args.run_id,
     )
     print(execute_run(cfg))
 
