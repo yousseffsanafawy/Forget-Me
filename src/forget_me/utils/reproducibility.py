@@ -28,13 +28,67 @@ def set_seed(seed: int) -> None:
         torch.cuda.manual_seed_all(seed)
 
 
-def deterministic_flags(enable: bool = DETERMINISTIC_ALGO) -> dict[str, bool | str]:
-    """CUDA/PyTorch determinism flags. Applies to CUDA only; CPU is already deterministic."""
+def deterministic_flags(
+    enable: bool = DETERMINISTIC_ALGO, mode: str = "warn_only"
+) -> dict[str, bool | str]:
+    """Apply and return the CUDA/PyTorch determinism settings.
+
+    mode="warn_only" (default) enables deterministic algorithms and warns for ops
+    lacking a deterministic implementation; mode="strict" uses
+    torch.use_deterministic_algorithms(True, warn_only=False), so unsupported
+    nondeterministic ops fail clearly; mode="off" (or enable=False) disables
+    deterministic algorithms and restores default cuDNN settings. cudnn.benchmark
+    and cudnn.deterministic are applied when enabling. Bitwise reproducibility is
+    not claimed unless verified on the target GPU.
+    """
+    if mode not in {"warn_only", "strict", "off"}:
+        raise ValueError(f"mode must be 'warn_only', 'strict' or 'off', got {mode!r}")
+    if not enable:
+        mode = "off"
+    if mode == "off":
+        torch.use_deterministic_algorithms(False)
+        torch.backends.cudnn.deterministic = False
+        torch.backends.cudnn.benchmark = True
+        return {
+            "cudnn_benchmark": True,
+            "cudnn_deterministic": False,
+            "torch_use_deterministic_algorithms": False,
+            "warn_only": False,
+            "mode": "off",
+        }
+    torch.backends.cudnn.benchmark = False
+    torch.backends.cudnn.deterministic = True
+    torch.use_deterministic_algorithms(True, warn_only=(mode == "warn_only"))
     return {
         "cudnn_benchmark": False,
         "cudnn_deterministic": True,
-        "torch_use_deterministic_algorithms": enable,
-        "warn_only": True,
+        "torch_use_deterministic_algorithms": True,
+        "warn_only": mode == "warn_only",
+        "mode": mode,
+    }
+
+
+def configure_determinism(seed: int, *, mode: str = "warn_only") -> dict[str, object]:
+    """Configure determinism before CUDA context initialization.
+
+    Sets CUBLAS_WORKSPACE_CONFIG=:4096:8 (required for deterministic cuBLAS) before
+    any CUDA call, seeds Python/NumPy/PyTorch CPU/CUDA RNGs with ``seed``, and
+    applies the deterministic-algorithm flags in ``mode``. Returns the applied
+    configuration for meta.json. If CUDA is already initialized, the returned
+    cuda_initialized_at_configure is True and cuBLAS determinism may not take effect.
+    """
+    if mode not in {"warn_only", "strict", "off"}:
+        raise ValueError(f"mode must be 'warn_only', 'strict' or 'off', got {mode!r}")
+    if mode != "off":
+        os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
+    cuda_initialized = bool(torch.cuda.is_initialized()) if torch.cuda.is_available() else False
+    set_seed(seed)
+    flags = deterministic_flags(mode=mode)
+    return {
+        "mode": mode,
+        "cublas_workspace_config": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
+        "cuda_initialized_at_configure": cuda_initialized,
+        "deterministic": flags,
     }
 
 
