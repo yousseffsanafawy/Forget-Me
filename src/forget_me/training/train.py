@@ -62,6 +62,16 @@ def _metrics(model, loader, device, remap) -> dict:
     return {"accuracy": accuracy, "macro_f1": macro_f1, "n": len(targets)}
 
 
+def _prepare_run_dir(run_dir: Path) -> None:
+    """Create run_dir, refusing to write into a non-empty existing directory."""
+    if run_dir.exists() and any(run_dir.iterdir()):
+        raise RuntimeError(
+            f"refusing to write into non-empty run directory: {run_dir}; "
+            "use a fresh --out/--run-id or clear it explicitly"
+        )
+    run_dir.mkdir(parents=True, exist_ok=True)
+
+
 def execute_run(cfg: RunConfig) -> Path:
     determinism = configure_determinism(cfg.seed, mode=cfg.deterministic_mode)
     prov = git_provenance()
@@ -125,7 +135,7 @@ def execute_run(cfg: RunConfig) -> Path:
     if cfg.run_id:
         name += f"_{cfg.run_id}"
     run_dir = cfg.out_root / f"{name}_{config_hash_text(config_text)}"
-    run_dir.mkdir(parents=True, exist_ok=True)
+    _prepare_run_dir(run_dir)
     (run_dir / "config.yaml").write_text(config_text, encoding="utf-8", newline="\n")
 
     best_f1, best_state, history = -1.0, None, []
