@@ -17,7 +17,7 @@ from forget_me.colab_workflow import (
 )
 
 NOTEBOOK = Path(__file__).resolve().parents[1] / "notebooks" / "pilot_colab.ipynb"
-TARGET_COMMIT = "9988a4bf61f9c8f8efa6889b12eafdd8a3b0f39b"
+TARGET_COMMIT = "d9d5cd6f939eacec045f65c4749ea3457ffdfb76"
 
 
 def _code() -> str:
@@ -70,7 +70,7 @@ def _init_repo(tmp_path: Path) -> tuple[Path, str]:
 def test_notebook_targets_exact_commit_and_clean_detached_checkout() -> None:
     src = _code()
     assert TARGET_COMMIT in src
-    assert 'TARGET_COMMIT = "9988a4bf61f9c8f8efa6889b12eafdd8a3b0f39b"' in src
+    assert 'TARGET_COMMIT = "d9d5cd6f939eacec045f65c4749ea3457ffdfb76"' in src
     assert "590b3ae" not in src
     assert '"checkout", "--detach", TARGET_COMMIT' in src
     assert "assert commit == TARGET_COMMIT" in src
@@ -100,6 +100,13 @@ def test_notebook_unique_run_root_and_strict_metadata() -> None:
     assert "RUNS =" not in src
     assert "str(RUNS)" not in src
     assert "git checkout BRANCH" not in src
+
+
+def test_notebook_target_contains_backup_helper() -> None:
+    subprocess.run(
+        ["git", "cat-file", "-e", f"{TARGET_COMMIT}:src/forget_me/colab_workflow.py"],
+        check=True,
+    )
 
 
 def test_notebook_backup_paths_and_helper_wiring() -> None:
