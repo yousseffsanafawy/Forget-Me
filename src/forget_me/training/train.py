@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import copy
 import json
-import subprocess
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -19,7 +18,8 @@ from forget_me.data.dataset import LFWDataset, load_splits
 from forget_me.models.resnet import build_model, mapping_tensor, retrain_mapping
 from forget_me.utils.config import PATHS
 from forget_me.utils.hashing import sha256_file
-from forget_me.utils.reproducibility import NUM_WORKERS, deterministic_flags, set_seed
+from forget_me.utils.provenance import git_provenance, require_clean
+from forget_me.utils.reproducibility import NUM_WORKERS, configure_determinism
 
 
 @dataclass
@@ -35,20 +35,8 @@ class RunConfig:
     limit: int = 0
     out_root: Path = PATHS.runs
     run_id: str | None = None
-
-
-def _git_commit() -> str:
-    try:
-        return subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    except Exception:
-        return "unknown"
-
-
-def _git_dirty() -> bool:
-    try:
-        return bool(subprocess.check_output(["git", "status", "--porcelain"], text=True).strip())
-    except Exception:
-        return False
+    require_clean: bool = False
+    deterministic_mode: str = "warn_only"
 
 
 def _dataset_samples(dataset):
@@ -75,8 +63,10 @@ def _metrics(model, loader, device, remap) -> dict:
 
 
 def execute_run(cfg: RunConfig) -> Path:
-    set_seed(cfg.seed)
-    deterministic_flags()
+    determinism = configure_determinism(cfg.seed, mode=cfg.deterministic_mode)
+    prov = git_provenance()
+    if cfg.require_clean:
+        require_clean(prov)
     splits = load_splits()
     class_index = {cls["public_id"]: cls["class_index"] for cls in splits["classes"]}
     all_classes = sorted(class_index.values())
@@ -182,9 +172,14 @@ def execute_run(cfg: RunConfig) -> Path:
         "seed": cfg.seed,
         "epochs": cfg.epochs,
         "num_classes": num_classes,
-        "git_commit": _git_commit(),
-        "commit_sha": _git_commit(),
-        "git_dirty": _git_dirty(),
+        "git_commit": prov["head"],
+        "commit_sha": prov["head"],
+        "git_branch": prov["branch"],
+        "git_status_porcelain": prov["status_porcelain"],
+        "git_tracked_diff": prov["tracked_diff"],
+        "git_clean": prov["clean"],
+        "git_dirty": not prov["clean"],
+        "deterministic": determinism,
         "run_id": cfg.run_id,
         "split_sha256": sha256_file(PATHS.splits / "splits.json"),
         "source_checkpoint": None,

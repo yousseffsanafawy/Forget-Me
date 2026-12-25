@@ -17,6 +17,17 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=0, help="smoke test: cap images per split")
     parser.add_argument("--out", default=None)
     parser.add_argument("--run-id", default=None, help="suffix so repeated runs do not overwrite")
+    parser.add_argument(
+        "--require-clean",
+        action="store_true",
+        help="refuse to train unless the working tree is clean",
+    )
+    parser.add_argument(
+        "--deterministic-mode",
+        choices=["warn_only", "strict", "off"],
+        default="warn_only",
+        help="deterministic algorithm mode (default: warn_only)",
+    )
     args = parser.parse_args()
 
     cfg = RunConfig(
@@ -27,6 +38,8 @@ def main() -> None:
         limit=args.limit,
         out_root=Path(args.out) if args.out else PATHS.runs,
         run_id=args.run_id,
+        require_clean=args.require_clean,
+        deterministic_mode=args.deterministic_mode,
     )
     print(execute_run(cfg))
 
