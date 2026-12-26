@@ -1,7 +1,19 @@
 # PROGRESS — FORGET ME
 
-Updated: 2026-12-26 · Repository fixes on `phase1-reviewing` from `63bde7c`.
-Independent student and architect review is pending.
+## P25 tuning infrastructure on `phase2`
+
+- The offline Colab notebook and runner share dependency checks and separate
+  preparation, smoke and official validation workflows. The runner verifies
+  saved checkpoints, tracks timing and resumes from verified completed trials.
+- The notebook exports validation tables, redacted events and plots from saved
+  records. Synthetic fixtures covered three smoke and 36 official candidates.
+- Local checks passed with `.venv/Scripts/python.exe -m pytest -ra --basetemp=.pytest_cache/rev391f49`
+  (126 passed, 11 skipped for absent LFW inputs), `.venv/Scripts/ruff.exe check .`
+  and `git diff --check`. The 11 data checks passed separately during CPU Colab
+  input verification.
+- Next, verify the pinned runtime, CUDA determinism and mounted Drive persistence
+  in a one-epoch GPU smoke run per method. Official tuning and final test
+  evaluation have not run.
 
 ## Repository review and local verification
 
