@@ -30,7 +30,7 @@ def git_provenance() -> dict[str, str | bool]:
     try:
         status = subprocess.check_output(["git", "status", "--porcelain"], text=True)
     except Exception:
-        status = ""
+        status = "git status unavailable"
     try:
         unstaged = subprocess.check_output(["git", "diff", "--stat"], text=True)
         staged = subprocess.check_output(["git", "diff", "--cached", "--stat"], text=True)

@@ -184,8 +184,16 @@ def per_image_agreement(
 
     The forgotten target remains a distinct output; Retrain never predicts it.
     """
+    return common_space_agreement(pred_unlearned, retrain_to_original(pred_retrain, target_index))
+
+
+def common_space_agreement(
+    pred_unlearned: np.ndarray | Sequence[int],
+    pred_retrain: np.ndarray | Sequence[int],
+) -> float:
+    """Compare predictions already expressed in the Original class-ID space."""
     unlearned = np.asarray(pred_unlearned, dtype=np.int64)
-    retrain = retrain_to_original(np.asarray(pred_retrain, dtype=np.int64), target_index)
+    retrain = np.asarray(pred_retrain, dtype=np.int64)
     if unlearned.shape != retrain.shape:
         raise ValueError("prediction arrays must have the same length")
     return float(np.mean(unlearned == retrain)) if len(unlearned) else 0.0

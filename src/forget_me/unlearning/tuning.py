@@ -13,8 +13,8 @@ from forget_me.models.resnet import build_model
 from forget_me.unlearning.data import build_tuning_loaders
 from forget_me.unlearning.metrics import (
     calibrate_threshold,
+    common_space_agreement,
     evaluate_split,
-    per_image_agreement,
     score_candidate,
 )
 from forget_me.unlearning.selection import Candidate
@@ -46,11 +46,11 @@ def evaluate_checkpoint_with_splits(
     retrain_f_predictions: np.ndarray | None = None,
     device: str | torch.device | None = None,
 ) -> dict[str, Any]:
-    """Evaluate one checkpoint on F/R and return thresholded metrics."""
+    """Evaluate F/R. Both returned predictions and retrain_f_predictions use Original IDs."""
     if device is None:
         device = "cuda" if torch.cuda.is_available() else "cpu"
     model_num_classes = 61 if retrain else num_classes
-    model = build_model(model_num_classes).to(device)
+    model = build_model(model_num_classes, pretrained=False).to(device)
     state = torch.load(checkpoint_path, map_location=device, weights_only=True)
     model.load_state_dict(state)
     model.eval()
@@ -79,10 +79,9 @@ def evaluate_checkpoint_with_splits(
     )
     agreement = None
     if retrain_f_predictions is not None and not retrain:
-        agreement = per_image_agreement(
+        agreement = common_space_agreement(
             np.asarray(f_metrics["predictions"]),
             np.asarray(retrain_f_predictions),
-            target_index,
         )
 
     return {

@@ -7,7 +7,6 @@ partition and does not run final test evaluation.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -20,20 +19,14 @@ import yaml
 from forget_me.unlearning.methods import train_unlearned
 from forget_me.unlearning.selection import Candidate, select_finetuning, select_shared_pair
 from forget_me.unlearning.tuning import evaluate_checkpoint_with_splits, make_candidate
+from forget_me.utils.hashing import canonical_json_bytes, sha256_file, sha256_text
+from forget_me.utils.reproducibility import configure_determinism
 
 LR_GRID = (1e-3, 3e-3, 1e-2)
 EPOCHS = 10
 CHECKPOINT_EPOCHS = {1, 3, 5, 10}
 METHODS = ("fine_tuning", "rl", "salun")
 RETENTION_GUARD = 0.05
-
-
-def sha256_file(path: str | Path) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def git_info() -> dict[str, str]:
@@ -94,10 +87,10 @@ def run_method(
 ) -> tuple[dict[int, Path], dict[str, Any]]:
     run_name = f"{method}_lr{lr:g}_ep{EPOCHS}"
     run_dir = root / "runs" / run_name
-    run_dir.mkdir(parents=True, exist_ok=True)
+    run_dir.mkdir(parents=True, exist_ok=False)
     config = {
         "method": method,
-        "target_public_id": "P25",
+        "target_public_id": f"P{target_index:02d}",
         "seed": seed,
         "lr": lr,
         "epochs": EPOCHS,
@@ -108,7 +101,7 @@ def run_method(
         "weight_decay": 0.0,
         "source_original": str(original_path),
         "source_retrain": str(retrain_path),
-        "random_labels": "shared per (target, seed)",
+        "random_labels": "random_labels.json" if method != "fine_tuning" else None,
         "test_access": "forbidden",
     }
     config_path = run_dir / "config.yaml"
@@ -125,6 +118,7 @@ def run_method(
         checkpoint_epochs=CHECKPOINT_EPOCHS,
         out_dir=run_dir / "checkpoints",
         random_labels=random_labels if method != "fine_tuning" else None,
+        device="cuda",
     )
     checkpoint_by_epoch = {int(path.stem.split("_")[1]): path for path in checkpoints}
 
@@ -138,8 +132,8 @@ def run_method(
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--target", default="P25")
-    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--target", default="P25", choices=["P25"])
+    parser.add_argument("--seed", type=int, default=0, choices=[0])
     parser.add_argument("--original", required=True, type=Path)
     parser.add_argument("--retrain", required=True, type=Path)
     parser.add_argument("--out", type=Path, default=Path("artifacts/tuning/p25_s0"))
@@ -152,11 +146,16 @@ def main() -> None:
 
     import forget_me.unlearning.data as tuning_data
 
+    if not torch.cuda.is_available():
+        raise RuntimeError("P25 tuning requires CUDA")
+    configure_determinism(args.seed, mode="strict")
     splits = tuning_data.load_tuning_splits()
     name_map = yaml.safe_load(args.name_map.read_text(encoding="utf-8"))
     target_index = target_index_for(args.target, name_map)
+    if target_index != 25:
+        raise ValueError("P25 must map to class index 25")
     root = args.out
-    root.mkdir(parents=True, exist_ok=True)
+    root.mkdir(parents=True, exist_ok=False)
 
     original_state = torch.load(args.original, map_location="cpu", weights_only=True)
     torch.load(args.retrain, map_location="cpu", weights_only=True)
@@ -166,12 +165,14 @@ def main() -> None:
         splits,
         target_index=target_index,
         retrain=False,
+        device="cuda",
     )
     retrain_eval = evaluate_checkpoint_with_splits(
         args.retrain,
         splits,
         target_index=target_index,
         retrain=True,
+        device="cuda",
     )
     original_reference = {
         "macro_f1": original_eval["macro_f1"],
@@ -198,11 +199,17 @@ def main() -> None:
         },
     )
 
-    random_labels = tuning_data.make_random_labels(
-        len(tuning_data.build_tuning_loaders(splits, target_index).forget_train.dataset),
-        target_index,
-        args.seed,
-    )
+    forget = tuning_data.build_tuning_loaders(splits, target_index).forget_train.dataset
+    labels_path = root / "random_labels.json"
+    # Bind the ordered vector to the split without storing names or image paths.
+    paths = [sample["path"] for sample in forget.samples]
+    write_json(labels_path, {
+        "target_public_id": args.target,
+        "seed": args.seed,
+        "sample_order_sha256": sha256_text(canonical_json_bytes(paths).decode("utf-8")),
+        "labels": tuning_data.make_random_labels(len(paths), target_index, args.seed).tolist(),
+    })
+    random_labels = np.asarray(json.loads(labels_path.read_text(encoding="utf-8"))["labels"])
     candidates: list[Candidate] = []
     run_records: list[dict[str, Any]] = []
     for method in METHODS:
@@ -228,6 +235,7 @@ def main() -> None:
                     target_index=target_index,
                     retrain=False,
                     retrain_f_predictions=retrain_eval["f_predictions"],
+                    device="cuda",
                 )
                 candidate = make_candidate(
                     method=method,
@@ -240,7 +248,7 @@ def main() -> None:
                 )
                 candidates.append(candidate)
                 write_json(
-                    root / "runs" / record["run_name"] / "candidate.json",
+                    root / "runs" / record["run_name"] / f"candidate_{epoch:02d}.json",
                     candidate_record(candidate),
                 )
 
@@ -286,6 +294,7 @@ def main() -> None:
             "checkpoint_epochs": sorted(CHECKPOINT_EPOCHS),
             "methods": list(METHODS),
             "runs": run_records,
+            "random_labels_sha256": sha256_file(labels_path),
             "original_sha256": sha256_file(args.original),
             "retrain_sha256": sha256_file(args.retrain),
             "test_access": "forbidden",

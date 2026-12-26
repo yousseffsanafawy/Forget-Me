@@ -1,6 +1,6 @@
 """Shared utilities: paths, config loading/hashing, seeding, manifest hashing."""
 
-from forget_me.utils.config import PATHS, Paths, config_hash, dump_yaml, load_yaml
+from forget_me.utils.config import PATHS, Paths, config_hash, dump_yaml, hash_file, load_yaml
 from forget_me.utils.hashing import (
     canonical_json_bytes,
     hash_manifest_rows,

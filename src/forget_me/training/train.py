@@ -39,8 +39,21 @@ class RunConfig:
     deterministic_mode: str = "warn_only"
 
 
-def _dataset_samples(dataset):
-    return dataset.dataset.samples if isinstance(dataset, Subset) else dataset.samples
+def _class_weights(dataset, num_classes: int, mapping: dict[int, int] | None) -> torch.Tensor:
+    """Normalize inverse frequencies over the classes present in the training subset."""
+    if isinstance(dataset, Subset):
+        samples = (dataset.dataset.samples[index] for index in dataset.indices)
+    else:
+        samples = dataset.samples
+    counts = np.zeros(num_classes, dtype=np.int64)
+    for sample in samples:
+        label = sample["class_index"]
+        counts[mapping[label] if mapping is not None else label] += 1
+    present = counts > 0
+    weights = np.zeros(num_classes, dtype=np.float32)
+    weights[present] = 1.0 / counts[present]
+    weights[present] /= weights[present].mean()
+    return torch.from_numpy(weights)
 
 
 def _metrics(model, loader, device, remap) -> dict:
@@ -114,13 +127,7 @@ def execute_run(cfg: RunConfig) -> Path:
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = build_model(num_classes).to(device)
 
-    counts = np.zeros(num_classes, dtype=np.int64)
-    for sample in _dataset_samples(train_ds):
-        new_index = mapping[sample["class_index"]] if mapping else sample["class_index"]
-        counts[new_index] += 1
-    weights = torch.tensor(
-        len(train_ds) / (num_classes * np.maximum(counts, 1)), dtype=torch.float32, device=device
-    )
+    weights = _class_weights(train_ds, num_classes, mapping).to(device)
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=cfg.epochs)

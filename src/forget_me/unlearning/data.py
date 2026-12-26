@@ -37,6 +37,7 @@ class TuningLoaders:
     retain_train: DataLoader
     forget_eval: DataLoader
     retain_eval: DataLoader
+    mask_train: DataLoader
 
 
 def _assert_no_test(samples: list[dict[str, Any]]) -> None:
@@ -61,6 +62,7 @@ def build_tuning_loaders(
     *,
     batch_size: int = 32,
     num_workers: int = 0,
+    seed: int = 0,
 ) -> TuningLoaders:
     """Build train/val loaders only; test partitions are never used.
 
@@ -81,12 +83,19 @@ def build_tuning_loaders(
         splits, "val", train=False, class_filter=retained
     )
 
-    for dataset in (forget_train, retain_train, forget_eval, retain_eval):
+    mask_train = LFWDataset(splits, "train", train=False, class_filter={target_index})
+    for dataset in (forget_train, retain_train, forget_eval, retain_eval, mask_train):
         _assert_no_test(list(dataset.samples))
 
-    generator = torch.Generator()
-    generator.manual_seed(0)
+    generator = torch.Generator().manual_seed(seed)
     return TuningLoaders(
+        mask_train=DataLoader(
+            mask_train,
+            batch_size=batch_size,
+            shuffle=False,
+            num_workers=num_workers,
+            generator=torch.Generator().manual_seed(seed),
+        ),
         forget_train=DataLoader(
             forget_train,
             batch_size=batch_size,

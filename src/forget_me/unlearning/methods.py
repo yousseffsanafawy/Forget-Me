@@ -16,7 +16,7 @@ from forget_me.unlearning.data import (
     build_tuning_loaders,
     make_random_labels,
 )
-from forget_me.utils.reproducibility import configure_determinism, set_seed
+from forget_me.utils.reproducibility import configure_determinism
 
 
 def salun_mask(
@@ -104,15 +104,16 @@ def train_unlearned(
     if method not in {"fine_tuning", "rl", "salun"}:
         raise ValueError(f"unknown method {method!r}")
     if device is None:
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        if not torch.cuda.is_available():
+            raise RuntimeError("Unlearning requires CUDA unless a device is explicitly supplied")
+        device = "cuda"
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
     checkpoint_epochs = sorted(set(int(epoch) for epoch in checkpoint_epochs))
 
     configure_determinism(seed, mode="strict")
-    set_seed(seed)
 
-    model = build_model(62).to(device)
+    model = build_model(62, pretrained=False).to(device)
     model.load_state_dict(original_state)
 
     loaders = build_tuning_loaders(
@@ -120,6 +121,7 @@ def train_unlearned(
         target_index,
         batch_size=batch_size,
         num_workers=num_workers,
+        seed=seed,
     )
     forget_base = loaders.forget_train.dataset
     if random_labels is None:
@@ -127,21 +129,25 @@ def train_unlearned(
             len(forget_base), target_index, seed
         )
     random_labels = np.asarray(random_labels, dtype=np.int64)
-    if len(random_labels) != len(forget_base):
+    if random_labels.shape != (len(forget_base),):
         raise ValueError("random_labels length must match forget-train size")
+    if np.any((random_labels < 0) | (random_labels >= 62) | (random_labels == target_index)):
+        raise ValueError("random_labels must be valid wrong classes")
     forget_random = DataLoader(
         RandomLabelDataset(forget_base, random_labels),
         batch_size=batch_size,
         shuffle=True,
         num_workers=num_workers,
+        generator=loaders.forget_train.generator,
     )
     retain_loader = loaders.retain_train
-    forget_eval = loaders.forget_eval
 
     mask: dict[str, torch.Tensor] | None = None
     theta0: dict[str, torch.Tensor] | None = None
     if method == "salun":
-        mask = salun_mask(model, forget_eval, keep=0.5, device=device)
+        # Preserve the CPU RNG used by torchvision augmentations.
+        with torch.random.fork_rng(devices=[]):
+            mask = salun_mask(model, loaders.mask_train, keep=0.5, device=device)
         theta0 = {
             name: parameter.detach().clone()
             for name, parameter in model.named_parameters()
@@ -194,7 +200,8 @@ def train_unlearned(
                 )
         if epoch in checkpoint_epochs:
             path = out_path / f"epoch_{epoch:02d}.pt"
-            torch.save(model.state_dict(), path)
+            with path.open("xb") as checkpoint:
+                torch.save(model.state_dict(), checkpoint)
             checkpoints.append(path)
 
     return checkpoints
