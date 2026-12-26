@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
+import pathlib
+import shutil
 import subprocess
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -154,6 +158,68 @@ def test_notebook_backup_cell_compiles_and_uses_targeted_restore() -> None:
     assert "git reset" not in helper
     assert "git clean" not in helper
 
+
+def test_lfw_restore_cell_before_audit_and_verifies_bundle() -> None:
+    restore_index = _code_index("BUNDLE_SHA256")
+    audit_index = _code_index("scripts/audit_lfw.py")
+    split_index = _code_index("scripts/build_splits.py")
+    assert restore_index < audit_index < split_index
+    restore = dict(_code_cells())[restore_index]
+    assert "ca2f0c1f4b5a4ff238f1c7f98220febbf6a5fa79183da5e7217a0d6abfbd7f6a" in restore
+    assert "8637e21f082fe283218899ccbd9358340939dec8c8a3055a87b49bea6f4ae78a" in restore
+    assert "2659185d412d8868c239ea98246c35c8ecdcd72d9158b220ceac44d7becd3955" in restore
+    assert "13_233" in restore
+    assert "5_749" in restore
+    assert "tarfile" in restore
+    assert "RESTORE_STAGING" in restore
+    assert "refusing to overwrite" in restore
+    assert "ensure_drive_mounted()" in restore
+    assert "git clean" not in restore
+    assert "git reset --hard" not in restore
+    compile(restore, str(NOTEBOOK), "exec")
+
+
+
+def test_lfw_restore_helper_never_overwrites(tmp_path: Path) -> None:
+    restore = next(
+        source
+        for _, source in _code_cells()
+        if "BUNDLE_SHA256" in source
+    )
+    prefix = restore.split("assert not RESTORE_STAGING.exists()")[0]
+    namespace = {
+        "pathlib": pathlib,
+        "hashlib": hashlib,
+        "csv": csv,
+        "shutil": shutil,
+        "tarfile": tarfile,
+        "IN_COLAB": False,
+        "IN_KAGGLE": False,
+        "RUN_ID": "test",
+    }
+    exec(compile(prefix, "<restore-helpers>", "exec"), namespace)
+    restore_tree = namespace["restore_tree"]
+
+    source = tmp_path / "source"
+    dest = tmp_path / "dest"
+    source.mkdir()
+    (source / "a.txt").write_text("same", encoding="utf-8")
+
+    copied, skipped = restore_tree(source, dest, "test")
+    assert copied == 1 and skipped == 0
+    assert (dest / "a.txt").read_text(encoding="utf-8") == "same"
+
+    copied, skipped = restore_tree(source, dest, "test")
+    assert copied == 0 and skipped == 1
+
+    (dest / "a.txt").write_text("changed", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="refusing to overwrite"):
+        restore_tree(source, dest, "test")
+
+    (dest / "a.txt").write_text("same", encoding="utf-8")
+    (dest / "extra.txt").write_text("extra", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="extra files"):
+        restore_tree(source, dest, "test")
 
 def test_notebook_persists_backup_with_run_outputs() -> None:
     persist = dict(_code_cells())[_code_index("persisted backup")]
