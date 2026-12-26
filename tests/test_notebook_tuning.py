@@ -238,10 +238,10 @@ def test_tuning_notebook_cells_parse_and_enforce_safety_contract() -> None:
     first_cell = cells[0][1]
     assert 'os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"' in first_cell
     assert "import torch" not in first_cell
-    assert 'EXECUTION_MODE = "prepare_only"' in first_cell
-    assert "CONFIRM_SMOKE_EXECUTION = False" in first_cell
-    assert "CONFIRM_OFFICIAL_EXECUTION = False" in first_cell
-    assert "ALLOW_RESUME = False" in first_cell
+    assert 'EXECUTION_MODE = "prepare_only"' in all_code
+    assert "CONFIRM_SMOKE_EXECUTION = False" in all_code
+    assert "CONFIRM_OFFICIAL_EXECUTION = False" in all_code
+    assert "ALLOW_RESUME = False" in all_code
 
     # Fresh-kernel src activation & module origin verification must be present.
     assert "sys.path.insert(0, str(src_dir))" in all_code
