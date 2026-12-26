@@ -1,0 +1,7 @@
+# Validation profile for the preinstalled P25 Colab runtime. Do not pip install.
+torch==2.14.1
+torchvision==0.29.1
+numpy==2.4.6
+scikit-learn==1.6.1
+pillow==13.0.0
+pyyaml==6.0.5

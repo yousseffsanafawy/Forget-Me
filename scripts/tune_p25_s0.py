@@ -51,9 +51,10 @@ def git_info() -> dict[str, str]:
     }
 
 
-def runtime(seed: int) -> dict:
+def runtime(seed: int, profile: str = "local") -> dict:
     os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
-    dependencies = verify_runtime_dependencies(PATHS.root / "requirements.txt")
+    pins_file = {"local": "requirements.txt", "colab-l4": "requirements-colab-l4.txt"}[profile]
+    dependencies = verify_runtime_dependencies(PATHS.root / pins_file)
     if torch.cuda.is_initialized():
         raise RuntimeError("CUDA initialized before strict determinism preflight")
     if not torch.cuda.is_available():
@@ -68,6 +69,7 @@ def runtime(seed: int) -> dict:
     ):
         raise RuntimeError("Strict determinism is required")
     return {
+        "runtime_profile": profile,
         "python": platform.python_version(),
         "platform": platform.platform(),
         "versions": dependencies["versions"],
@@ -407,13 +409,14 @@ def main() -> None:
     parser.add_argument("--persist-root", required=True, type=Path)
     parser.add_argument("--expected-commit", required=True)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--runtime-profile", choices=["local", "colab-l4"], default="local")
     args = parser.parse_args()
 
     started = perf_counter()
     git = git_info()
     if git["status"] or len(args.expected_commit) != 40 or git["head"] != args.expected_commit:
         raise RuntimeError("A clean checkout at the expected full Git revision is required")
-    environment = runtime(args.seed)
+    environment = runtime(args.seed, args.runtime_profile)
     splits, inputs = verify_inputs(args)
     configs = trial_configs(args.mode, inputs)
     labels = labels_for(splits)

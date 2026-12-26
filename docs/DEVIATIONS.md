@@ -137,3 +137,24 @@ For each model/checkpoint, record:
   macro-F1, Retrain mapping, R-only thresholds, guard/fallback, shared-pair
   eligibility/fallback/ties, share-sum, per-image agreement, and the
   test-access guard.
+
+## D-005 — Colab L4 GPU runtime dependency profile (`requirements-colab-l4.txt`)
+
+- **Plan says:** `requirements.txt` pins `torch==2.16.0`, `torchvision==0.29.2`,
+  `numpy==2.5.5`, `scikit-learn==1.9.1`, `pillow==12.3.0`, and `pyyaml==6.0.5`
+  (resolved on Python 3.13 / Linux CPU). `SPRINTS.md` §3.2 permits preserving a
+  GPU host's preinstalled PyTorch and recording exact versions.
+- **Actual:** The preinstalled Colab Pro NVIDIA L4 GPU runtime provides
+  `torch==2.14.1+cu130` (matching the verified Sprint 3 baseline runs at
+  `d9d5cd6`), `torchvision==0.29.1+cu130`, `numpy==2.4.6`, `scikit-learn==1.6.1`,
+  `pillow==13.0.0`, and `pyyaml==6.0.5`. Added `requirements-colab-l4.txt` and
+  `--runtime-profile colab-l4` so both the notebook and `scripts/tune_p25_s0.py`
+  enforce strict six-package verification via `verify_runtime_dependencies()`
+  without modifying `requirements.txt` or performing unapproved `pip install`
+  substitutions on Colab.
+- **Reason:** Tech lead approval (2026-12-26) following Phase 2 / Sprint 3
+  Preflight diagnostics; preserves CUDA 13.0 compatibility and aligns `torch`
+  with the verified baseline checkpoints (`d9d5cd6`).
+- **Impact:** Local CPU tests continue using `--runtime-profile local`
+  (`requirements.txt`); Colab L4 runs record `runtime_profile: "colab-l4"` and
+  exact full build strings in `run_manifest.json`.
