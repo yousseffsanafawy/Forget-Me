@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
 import numpy as np
@@ -19,12 +21,19 @@ from forget_me.unlearning.data import (
 from forget_me.utils.reproducibility import configure_determinism
 
 
+def _sync_time(device: str | torch.device) -> float:
+    if torch.device(device).type == "cuda":
+        torch.cuda.synchronize(device)
+    return perf_counter()
+
+
 def salun_mask(
     model: torch.nn.Module,
     forget_loader: DataLoader,
     *,
     keep: float = 0.5,
     device: str | torch.device = "cpu",
+    on_compute: Callable[[float], None] | None = None,
 ) -> dict[str, torch.Tensor]:
     """Top-k absolute gradient mask over all parameters, head included."""
     model.eval()
@@ -32,7 +41,11 @@ def salun_mask(
     for images, labels, _ in forget_loader:
         images = images.to(device)
         labels = labels.to(device)
+        start = _sync_time(device) if on_compute else 0.0
         F.cross_entropy(model(images), labels).backward()
+        if on_compute:
+            on_compute(_sync_time(device) - start)
+    start = _sync_time(device) if on_compute else 0.0
     params = dict(model.named_parameters())
     flat = torch.cat(
         [
@@ -48,12 +61,13 @@ def salun_mask(
     chosen[torch.topk(flat, int(flat.numel() * keep)).indices] = True
     model.zero_grad(set_to_none=True)
     sizes = [parameter.numel() for parameter in params.values()]
-    return {
+    result = {
         name: mask.view_as(parameter)
-        for (name, parameter), mask in zip(
-            params.items(), chosen.split(sizes), strict=True
-        )
+        for (name, parameter), mask in zip(params.items(), chosen.split(sizes), strict=True)
     }
+    if on_compute:
+        on_compute(_sync_time(device) - start)
+    return result
 
 
 def _masked_step(
@@ -93,13 +107,15 @@ def train_unlearned(
     num_workers: int = 0,
     random_labels: np.ndarray | None = None,
     device: str | torch.device | None = None,
+    on_checkpoint: Callable[[int, Path, dict[str, float]], None] | None = None,
 ) -> list[Path]:
     """Train one unlearning method and save checkpoints at the requested epochs.
 
     All methods start from the same Original 62-way checkpoint.  Fine-tuning uses
     retain data only; RL/SalUn use forget batches with fixed random labels first,
     then retain batches.  SalUn restricts updates to its mask and restores
-    unselected weights exactly after each optimizer step.
+    unselected weights exactly after each optimizer step. The optional callback
+    receives each closed checkpoint and cumulative synchronized compute times.
     """
     if method not in {"fine_tuning", "rl", "salun"}:
         raise ValueError(f"unknown method {method!r}")
@@ -125,9 +141,7 @@ def train_unlearned(
     )
     forget_base = loaders.forget_train.dataset
     if random_labels is None:
-        random_labels = make_random_labels(
-            len(forget_base), target_index, seed
-        )
+        random_labels = make_random_labels(len(forget_base), target_index, seed)
     random_labels = np.asarray(random_labels, dtype=np.int64)
     if random_labels.shape != (len(forget_base),):
         raise ValueError("random_labels length must match forget-train size")
@@ -144,14 +158,24 @@ def train_unlearned(
 
     mask: dict[str, torch.Tensor] | None = None
     theta0: dict[str, torch.Tensor] | None = None
+    mask_seconds = 0.0
+    update_seconds = 0.0
+
+    def count_mask(seconds: float) -> None:
+        nonlocal mask_seconds
+        mask_seconds += seconds
+
     if method == "salun":
         # Preserve the CPU RNG used by torchvision augmentations.
         with torch.random.fork_rng(devices=[]):
-            mask = salun_mask(model, loaders.mask_train, keep=0.5, device=device)
-        theta0 = {
-            name: parameter.detach().clone()
-            for name, parameter in model.named_parameters()
-        }
+            mask = salun_mask(
+                model,
+                loaders.mask_train,
+                keep=0.5,
+                device=device,
+                on_compute=count_mask if on_checkpoint else None,
+            )
+        theta0 = {name: parameter.detach().clone() for name, parameter in model.named_parameters()}
 
     optimizer = torch.optim.SGD(
         model.parameters(),
@@ -160,48 +184,36 @@ def train_unlearned(
         weight_decay=0.0,
     )
 
+    def update(images: torch.Tensor, labels: torch.Tensor) -> None:
+        nonlocal update_seconds
+        images, labels = images.to(device), labels.to(device)
+        start = _sync_time(device) if on_checkpoint else 0.0
+        _masked_step(model, optimizer, images, labels, mask=mask, theta0=theta0)
+        if on_checkpoint:
+            update_seconds += _sync_time(device) - start
+
     checkpoints: list[Path] = []
     for epoch in range(1, epochs + 1):
         model.train()
-        if method == "fine_tuning":
-            for images, labels, _ in retain_loader:
-                images = images.to(device)
-                labels = labels.to(device)
-                _masked_step(
-                    model,
-                    optimizer,
-                    images,
-                    labels,
-                    mask=None,
-                    theta0=None,
-                )
-        else:
+        if method != "fine_tuning":
             for images, random_labels_batch, _ in forget_random:
-                images = images.to(device)
-                random_labels_batch = random_labels_batch.to(device)
-                _masked_step(
-                    model,
-                    optimizer,
-                    images,
-                    random_labels_batch,
-                    mask=mask,
-                    theta0=theta0,
-                )
-            for images, labels, _ in retain_loader:
-                images = images.to(device)
-                labels = labels.to(device)
-                _masked_step(
-                    model,
-                    optimizer,
-                    images,
-                    labels,
-                    mask=mask,
-                    theta0=theta0,
-                )
+                update(images, random_labels_batch)
+        for images, labels, _ in retain_loader:
+            update(images, labels)
         if epoch in checkpoint_epochs:
             path = out_path / f"epoch_{epoch:02d}.pt"
             with path.open("xb") as checkpoint:
                 torch.save(model.state_dict(), checkpoint)
             checkpoints.append(path)
+            if on_checkpoint:
+                on_checkpoint(
+                    epoch,
+                    path,
+                    {
+                        "mask_seconds": mask_seconds,
+                        "update_seconds": update_seconds,
+                        "compute_seconds": mask_seconds + update_seconds,
+                    },
+                )
 
     return checkpoints
