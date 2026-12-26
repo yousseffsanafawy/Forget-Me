@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
+import pathlib
+import shutil
 import subprocess
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -153,6 +157,268 @@ def test_notebook_backup_cell_compiles_and_uses_targeted_restore() -> None:
     helper = Path(colab_workflow.__file__).read_text(encoding="utf-8")
     assert "git reset" not in helper
     assert "git clean" not in helper
+
+
+def test_lfw_restore_cell_before_audit_and_verifies_bundle() -> None:
+    restore_index = _code_index("BUNDLE_SHA256")
+    audit_index = _code_index("scripts/audit_lfw.py")
+    split_index = _code_index("scripts/build_splits.py")
+    assert restore_index < audit_index < split_index
+    restore = dict(_code_cells())[restore_index]
+    assert "ca2f0c1f4b5a4ff238f1c7f98220febbf6a5fa79183da5e7217a0d6abfbd7f6a" in restore
+    assert "8637e21f082fe283218899ccbd9358340939dec8c8a3055a87b49bea6f4ae78a" in restore
+    assert "2659185d412d8868c239ea98246c35c8ecdcd72d9158b220ceac44d7becd3955" in restore
+    assert "13_233" in restore
+    assert "5_749" in restore
+    assert "tarfile" in restore
+    assert "RESTORE_STAGING" in restore
+    assert "refusing to overwrite" in restore
+    assert "ensure_drive_mounted()" in restore
+    assert "git clean" not in restore
+    assert "git reset --hard" not in restore
+    compile(restore, str(NOTEBOOK), "exec")
+
+
+
+def test_lfw_restore_helper_never_overwrites(tmp_path: Path) -> None:
+    restore = next(
+        source
+        for _, source in _code_cells()
+        if "BUNDLE_SHA256" in source
+    )
+    prefix = restore.split("assert not RESTORE_STAGING.exists()")[0]
+    namespace = {
+        "pathlib": pathlib,
+        "hashlib": hashlib,
+        "csv": csv,
+        "shutil": shutil,
+        "tarfile": tarfile,
+        "IN_COLAB": False,
+        "IN_KAGGLE": False,
+        "RUN_ID": "test",
+    }
+    exec(compile(prefix, "<restore-helpers>", "exec"), namespace)
+    restore_tree = namespace["restore_tree"]
+
+    source = tmp_path / "source"
+    dest = tmp_path / "dest"
+    source.mkdir()
+    (source / "a.txt").write_text("same", encoding="utf-8")
+
+    copied, skipped = restore_tree(source, dest, "test")
+    assert copied == 1 and skipped == 0
+    assert (dest / "a.txt").read_text(encoding="utf-8") == "same"
+
+    copied, skipped = restore_tree(source, dest, "test")
+    assert copied == 0 and skipped == 1
+
+    (dest / "a.txt").write_text("changed", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="refusing to overwrite"):
+        restore_tree(source, dest, "test")
+
+    (dest / "a.txt").write_text("same", encoding="utf-8")
+    (dest / "extra.txt").write_text("extra", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="extra files"):
+        restore_tree(source, dest, "test")
+
+
+def test_lfw_audit_stable_fields_order_sidecar() -> None:
+    audit = next(
+        source for _, source in _code_cells() if "# AUDIT HELPERS END" in source
+    )
+    prefix = audit.split("# AUDIT HELPERS END")[0]
+    namespace = {
+        "pathlib": pathlib,
+        "csv": csv,
+        "hashlib": hashlib,
+        "EXPECTED_IMAGES": 13_233,
+        "EXPECTED_IDENTITIES": 5_749,
+    }
+    exec(compile(prefix, "<audit-helpers>", "exec"), namespace)
+    verify = namespace["verify_regenerated_manifest"]
+
+    restored = [
+        {
+            "relative_path": "b/x.jpg",
+            "identity": "B",
+            "sha256": "sha-b",
+            "width": "10",
+            "height": "20",
+            "bytes": "100",
+            "phash": "aaa",
+        },
+        {
+            "relative_path": "a/x.jpg",
+            "identity": "A",
+            "sha256": "sha-a",
+            "width": "30",
+            "height": "40",
+            "bytes": "300",
+            "phash": "bbb",
+        },
+        {
+            "relative_path": "c/x.jpg",
+            "identity": "A",
+            "sha256": "sha-c",
+            "width": "50",
+            "height": "60",
+            "bytes": "500",
+            "phash": "ccc",
+        },
+    ]
+
+    # Reordered rows with identical data must pass.
+    verify(
+        restored,
+        list(reversed(restored)),
+        "manifest-sha",
+        "manifest-sha",
+        expected_images=3,
+        expected_identities=2,
+    )
+
+    # The project does not explicitly treat phash as environment-dependent, so a
+    # phash-only change is a mismatch.
+    phash_changed = [dict(row) for row in restored]
+    phash_changed[0]["phash"] = "different"
+    with pytest.raises(AssertionError, match="phash"):
+        verify(
+            restored,
+            phash_changed,
+            "manifest-sha",
+            "manifest-sha",
+            expected_images=3,
+            expected_identities=2,
+        )
+
+    # A stable-field mismatch must fail even when row order is identical.
+    changed = [dict(row) for row in restored]
+    changed[1]["sha256"] = "changed"
+    with pytest.raises(AssertionError, match="stable field"):
+        verify(
+            restored,
+            changed,
+            "manifest-sha",
+            "manifest-sha",
+            expected_images=3,
+            expected_identities=2,
+        )
+
+    # Missing and extra paths with the same row count must fail on the path set.
+    missing_extra = [dict(restored[0]), dict(restored[1]), dict(restored[2])]
+    missing_extra[2]["relative_path"] = "d/x.jpg"
+    missing_extra[2]["sha256"] = "sha-d"
+    missing_extra[2]["width"] = "70"
+    missing_extra[2]["height"] = "80"
+    missing_extra[2]["bytes"] = "700"
+    missing_extra[2]["phash"] = "ddd"
+    with pytest.raises(AssertionError, match="relative_path set"):
+        verify(
+            restored,
+            missing_extra,
+            "manifest-sha",
+            "manifest-sha",
+            expected_images=3,
+            expected_identities=2,
+        )
+
+    # Duplicate paths must be rejected before building the maps.
+    duplicate_restored = restored + [
+        {
+            "relative_path": "d/x.jpg",
+            "identity": "C",
+            "sha256": "sha-d",
+            "width": "70",
+            "height": "80",
+            "bytes": "700",
+            "phash": "ddd",
+        }
+    ]
+    duplicate_regenerated = [dict(row) for row in duplicate_restored]
+    duplicate_regenerated[1]["relative_path"] = "b/x.jpg"
+    with pytest.raises(AssertionError, match="duplicate relative_path"):
+        verify(
+            duplicate_restored,
+            duplicate_regenerated,
+            "manifest-sha",
+            "manifest-sha",
+            expected_images=4,
+            expected_identities=3,
+        )
+
+    # A bad sidecar must fail even when the manifest content matches.
+    with pytest.raises(AssertionError, match="sidecar"):
+        verify(
+            restored,
+            restored,
+            "manifest-sha",
+            "other-sidecar",
+            expected_images=3,
+            expected_identities=2,
+        )
+
+    # Row counts must be enforced.
+    with pytest.raises(AssertionError, match="row count"):
+        verify(
+            restored,
+            restored,
+            "manifest-sha",
+            "manifest-sha",
+            expected_images=4,
+            expected_identities=2,
+        )
+
+
+def test_lfw_audit_scope_and_split_strict_assertions() -> None:
+    audit = next(
+        source for _, source in _code_cells() if "# AUDIT HELPERS END" in source
+    )
+    restore = next(source for _, source in _code_cells() if "BUNDLE_SHA256" in source)
+    split = next(
+        source for _, source in _code_cells() if "scripts/build_splits.py" in source
+    )
+
+    snapshot = audit.index("restored_rows = read_manifest_rows(MANIFEST_PATH)")
+    run = audit.index("subprocess.run([sys.executable")
+    verify_call = audit.index("verify_regenerated_manifest(", run)
+    assert snapshot < run < verify_call
+
+    assert "EXPECTED_MANIFEST_SHA256" not in audit
+    assert (
+        "8637e21f082fe283218899ccbd9358340939dec8c8a3055a87b49bea6f4ae78a"
+        not in audit
+    )
+    assert "manifest_sha == EXPECTED_MANIFEST_SHA256" not in audit
+    assert "manifest_sidecar == EXPECTED_MANIFEST_SHA256" not in audit
+    assert "EXPECTED_MANIFEST_SHA256" in restore
+    assert (
+        "8637e21f082fe283218899ccbd9358340939dec8c8a3055a87b49bea6f4ae78a"
+        in restore
+    )
+    assert "print('regenerated manifest sha256:'" in audit
+    assert "imagehash" in audit and "Pillow" in audit
+    assert "expected_images: int = EXPECTED_IMAGES" in audit
+    assert "expected_identities: int = EXPECTED_IDENTITIES" in audit
+    assert "manifest_by_path" in audit
+    assert "duplicate relative_path" in audit
+    assert "relative_path set mismatch" in audit
+    assert "stable field mismatch" in audit
+    assert "phash" in audit
+    assert "stable_manifest_signature" not in audit
+    assert "restored_stable" not in audit
+    assert "relative_path order/content mismatch" not in audit
+    compile(audit, str(NOTEBOOK), "exec")
+    compile(restore, str(NOTEBOOK), "exec")
+
+    assert "EXPECTED_SPLIT_SHA256" in split
+    assert "rebuilt == EXPECTED_SPLIT_SHA256" in split
+    assert "['P25', 'P21', 'P24', 'P05', 'P58']" in split
+    assert "'train': 1823" in split
+    assert "'val': 299" in split
+    assert "'probe': 299" in split
+    assert "'test': 602" in split
+    assert "len(splits_doc['samples']) == sum(expected_counts.values())" in split
+    compile(split, str(NOTEBOOK), "exec")
 
 
 def test_notebook_persists_backup_with_run_outputs() -> None:

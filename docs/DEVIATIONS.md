@@ -56,3 +56,84 @@ frozen decision (SPRINTS §2) must be logged here and affected runs repeated.
   *Eternal Sunshine of the Spotless Net* (selective forgetting, background only), and
   1912.03817 is *Machine Unlearning* (the SISA system), not *Making AI Forget You*.
   These fix wrong bibliographic metadata; they do not change scope.
+
+## D-004 — Approved Sprint 3 tuning protocol (P25, seed 0 pilot)
+
+- **Status:** approved by the project lead after independent review. The protocol
+  was finalized after baseline validation results had been observed, but before
+  any unlearning results were produced.
+- **Scope:** P25, seed 0, the pilot target and seed from SPRINTS §4.4. The tuned
+  configuration is frozen for the full matrix; this entry does not authorize
+  final test evaluation.
+
+### Preserved protocol
+
+- **Score (lower is better):**
+  `target_rate + |reject_u − reject_r| + |retainF1_u − retainF1_r|`
+  where `u` is the unlearned candidate and `r` is the Retrain reference.
+- **Retention guard:** retain macro-F1 may drop at most **0.05** below Original.
+  `retention_drop = retainF1_Original − retainF1_unlearned`; a candidate passes
+  when `retention_drop <= 0.05`.
+- **LR grid:** `{1e-3, 3e-3, 1e-2}`.
+- **Run epochs:** 10; validation checkpoints are saved at epochs
+  `{1, 3, 5, 10}`.
+- **Methods:** Fine-tuning, Random Labeling (RL), and SalUn. Fine-tuning selects
+  its own LR/epoch setting. RL and SalUn share one LR/epoch pair selected by
+  their mean score and the approved joint guard.
+- **Nine-run matrix:** three methods × three LRs = 9 training runs, each 10 epochs
+  with validation checkpoints at `{1, 3, 5, 10}`.
+
+### Clarifications
+
+- Selection uses **validation data only**. Test images are not loaded or evaluated
+  during tuning.
+- `F` = the target identity's validation images. `R` = all other selected
+  identities' validation images.
+- Macro-F1 uses an explicit fixed list of **61 retained class IDs**. The forgotten
+  target is excluded from the label list, but all model outputs are kept, so
+  predicting the target for a retained image counts as an error.
+- Every candidate checkpoint gets its own threshold, calibrated on **R only**.
+  Original and Retrain are calibrated independently.
+- Threshold calibration uses the **5th percentile with explicit linear
+  interpolation** (`numpy.percentile(..., method="linear")`).
+- Retrain rejection uses its own **61-way output** and its own threshold.
+- Retention drop is `retainF1_Original − retainF1_unlearned`, using the same R
+  and seed. A candidate passes when `drop <= 0.05`.
+
+### Shared RL/SalUn rules
+
+- A shared `(lr, epochs)` pair is eligible only if **both** RL and SalUn pass the
+  retention guard.
+- If no pair passes, choose the pair minimizing the **worse of the two retention
+  drops** (`max(drop_RL, drop_SalUn)`).
+- Mark each method that exceeds the guard as **failed**.
+- Ties within `1e-12`: fewer epochs, then lower LR.
+
+### Disclosed deviation from PLAN.md
+
+The combined score is a **disclosed deviation from PLAN.md §6.1** ("Do not combine
+metrics into one winner score"). It is used **only for hyperparameter selection**
+during tuning. It is never a reported result and never a method-ranking score.
+Final reporting uses the separate forgetting, retention, reference-similarity,
+probe, MIA, and runtime metrics defined in PLAN.md/SPRINTS.md.
+
+### Diagnostics (do not affect selection)
+
+For each model/checkpoint, record:
+
+- its own threshold `tau`;
+- median maximum confidence on `R`;
+- other-outcome share on `F`;
+- per-image prediction agreement with Retrain on `F`, after mapping Retrain
+  predictions to the common original class-ID space. The forgotten target remains
+  a distinct output.
+
+### Implementation artifacts
+
+- `src/forget_me/unlearning/` — metric, data, method, selection, and checkpoint
+  evaluation helpers.
+- `scripts/tune_p25_s0.py` — P25/seed-0 tuning driver.
+- `tests/test_tuning_protocol.py` — protocol tests, including fixed 61-label
+  macro-F1, Retrain mapping, R-only thresholds, guard/fallback, shared-pair
+  eligibility/fallback/ties, share-sum, per-image agreement, and the
+  test-access guard.
