@@ -1,5 +1,17 @@
 # PROGRESS — FORGET ME
 
+## Experiment 01 — P25 validation pilot
+
+The [reviewed validation snapshot](results/01_p25_seed0_validation/README.md)
+links the pilot settings, aggregate measurements and original charts from
+the official seed-0 session at revision `8e5e447`. The GPU smoke check and
+validation pilot completed. The local review verified the transfer digests,
+candidate scores, joint selection and retention guard from the saved records.
+
+Pending Human Gate 2, review the proposed settings and freeze the approved
+configurations before the multi-target study. Keep the repaired split fixed.
+The evaluation freeze and first test access remain separate, later steps.
+
 ## P25 tuning infrastructure on `phase2`
 
 - The offline Colab notebook and runner share dependency checks and separate
@@ -11,9 +23,6 @@
   (126 passed, 11 skipped for absent LFW inputs), `.venv/Scripts/ruff.exe check .`
   and `git diff --check`. The 11 data checks passed separately during CPU Colab
   input verification.
-- Next, verify the pinned runtime, CUDA determinism and mounted Drive persistence
-  in a one-epoch GPU smoke run per method. Official tuning and final test
-  evaluation have not run.
 
 ## Repository review and local verification
 

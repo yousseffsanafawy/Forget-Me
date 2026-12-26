@@ -14,13 +14,9 @@ without one selected identity, while keeping retained-identity performance and c
 
 ## Status
 
-Sprint 0 (Scaffold) is complete — see `PROGRESS.md`. Next: Sprint 1 (LFW audit and splits),
-which ends at HUMAN GATE 1.
-
-> Sprint 0 fixes: `PROJECT_ROOT` resolved one level too high (configs were looked up under
-> `src/`), `utils/__init__.py` exported a non-existent `hash_file`, and three lint errors
-> (import order, E501, unnecessary `open` mode). All four smoke checks pass; `ruff check .`
-> is clean.
+[Experiment 01 — P25 validation pilot, seed 0](results/01_p25_seed0_validation/README.md)
+includes the selected checkpoints, the full validation grid and seven plots.
+Human Gate 2 is pending. The full multi-target study and final test evaluation have not run.
 
 ## Repository layout
 
@@ -46,6 +42,7 @@ forget-me/
 ├── scripts/                  # Sprint 1+
 ├── app/                      # Sprint 5
 ├── tests/
+├── results/                  # reviewed aggregate tables and charts by experiment
 ├── artifacts/                # git-ignored: checkpoints, runs, plots, reports
 └── docs/                     # DATA_AUDIT, DATA_PROTOCOL, EXPERIMENT_PROTOCOL,
                              # METRICS, DECISIONS, DEVIATIONS, LIMITATIONS, explain/
