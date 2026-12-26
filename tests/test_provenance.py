@@ -48,6 +48,19 @@ def test_untracked_file_makes_dirty(repo: Path) -> None:
         require_clean(prov)
 
 
+def test_failed_status_cannot_authorize_training(repo, monkeypatch):
+    original = subprocess.check_output
+
+    def check_output(args, **kwargs):
+        if args[1] == "status":
+            raise subprocess.CalledProcessError(1, args)
+        return original(args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "check_output", check_output)
+    with pytest.raises(RuntimeError, match="dirty"):
+        require_clean(git_provenance())
+
+
 def test_tracked_change_makes_dirty_and_summarised(repo: Path) -> None:
     (repo / "tracked.txt").write_text("two\n", encoding="utf-8")
     prov = git_provenance()

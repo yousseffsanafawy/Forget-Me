@@ -1,7 +1,27 @@
 # PROGRESS — FORGET ME
 
-Updated: 2026-12-24 · Sprint 1 closed (Gate 1 approved and applied); Sprint 2 code and
-notebook ready, full pilot not run (no local GPU)
+Updated: 2026-12-26 · Repository fixes on `phase1-reviewing` from `63bde7c`.
+Independent student and architect review is pending.
+
+## Repository review and local verification
+
+- SalUn now computes its mask on true-label target training samples with deterministic
+  preprocessing. Synthetic tests confirm validation independence, matching RL and SalUn
+  batches and augmentations, 50% mask density, exact restoration of frozen parameters,
+  unchanged Original state and all-ones parity within 1e-6. BatchNorm buffers update.
+- Checkpoint agreement compares Original IDs after one Retrain conversion. Shared selection
+  applies the 1e-12 tolerance to both the eligible score and fallback drop.
+- The P25 seed-0 driver requires CUDA and a fresh output directory. A stubbed run verified
+  36 distinct epoch records, one shared label file and protection against overwrites.
+- Git status failures now block strict clean-checks. Class weights use the selected training
+  subset and normalize inverse counts to mean one. The public hash export resolves.
+- Windows, Python 3.13.13, isolated environment with the pins from `requirements.txt`.
+  `.venv/Scripts/python.exe -m pytest -ra` returned 75 passed and 11 skipped, up from
+  53 passed and 11 skipped at baseline. The skipped checks require local LFW data,
+  manifests or splits. `.venv/Scripts/ruff.exe check .` passed. Both `git diff --check`
+  and `git diff --cached --check` passed.
+- Next step is independent review. GPU compatibility, CUDA determinism and the real
+  tuning run remain unverified. This review used synthetic inputs only.
 
 ## Done
 

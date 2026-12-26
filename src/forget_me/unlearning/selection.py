@@ -24,7 +24,7 @@ class Candidate:
     median_max_confidence_r: float | None = None
 
 
-def _tie_key(candidate: Candidate) -> tuple[float, int, float]:
+def _tie_key(candidate: Candidate) -> tuple[int, float]:
     """Deterministic tie order: fewer epochs, then lower LR."""
     return (candidate.epoch, candidate.lr)
 
@@ -79,39 +79,21 @@ def select_shared_pair(
     if not pairs:
         raise ValueError("no shared RL/SalUn LR/epoch pairs")
 
-    eligible = []
+    eligible = {}
     for pair in pairs:
         rl_candidate = rl_by_pair[pair]
         salun_candidate = salun_by_pair[pair]
         if rl_candidate.passed_guard and salun_candidate.passed_guard:
-            eligible.append((pair, rl_candidate, salun_candidate))
+            eligible[pair] = (rl_candidate.score + salun_candidate.score) / 2.0
 
-    if eligible:
-        def key(item: tuple[tuple[float, int], Candidate, Candidate]) -> tuple[float, int, float]:
-            _, rl_candidate, salun_candidate = item
-            mean_score = (rl_candidate.score + salun_candidate.score) / 2.0
-            return (mean_score, rl_candidate.epoch, rl_candidate.lr)
-
-        _, rl_candidate, salun_candidate = min(eligible, key=key)
-        return {
-            "pair": (rl_candidate.lr, rl_candidate.epoch),
-            "rl": rl_candidate,
-            "salun": salun_candidate,
-            "eligible": True,
-            "failed_methods": [],
-        }
-
-    def fallback_key(
-        item: tuple[tuple[float, int], Candidate, Candidate]
-    ) -> tuple[float, int, float]:
-        _, rl_candidate, salun_candidate = item
-        worse_drop = max(rl_candidate.retention_drop, salun_candidate.retention_drop)
-        return (worse_drop, rl_candidate.epoch, rl_candidate.lr)
-
-    _, rl_candidate, salun_candidate = min(
-        ((pair, rl_by_pair[pair], salun_by_pair[pair]) for pair in pairs),
-        key=fallback_key,
-    )
+    objective = eligible or {
+        pair: max(rl_by_pair[pair].retention_drop, salun_by_pair[pair].retention_drop)
+        for pair in pairs
+    }
+    minimum = min(objective.values())
+    tied = (pair for pair, value in objective.items() if value <= minimum + 1e-12)
+    pair = min(tied, key=lambda pair: _tie_key(rl_by_pair[pair]))
+    rl_candidate, salun_candidate = rl_by_pair[pair], salun_by_pair[pair]
     failed = [
         method
         for method, candidate in (
@@ -124,6 +106,6 @@ def select_shared_pair(
         "pair": (rl_candidate.lr, rl_candidate.epoch),
         "rl": rl_candidate,
         "salun": salun_candidate,
-        "eligible": False,
+        "eligible": bool(eligible),
         "failed_methods": failed,
     }

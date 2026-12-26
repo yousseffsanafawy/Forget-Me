@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+import torch
 
+from forget_me.unlearning import tuning
 from forget_me.unlearning.data import build_tuning_loaders
 from forget_me.unlearning.metrics import (
     calibrate_threshold,
@@ -323,6 +325,73 @@ def test_per_image_agreement_keeps_target_distinct() -> None:
 
     # Retrain 25 maps to original 26; unlearned 25 stays 25.
     assert agreement == pytest.approx(2 / 3)
+
+
+@pytest.mark.parametrize("predicted, expected", [
+    ([24, 26, 61], 1.0),
+    ([24, 25, 61], 2 / 3),
+])
+def test_checkpoint_agreement_maps_retrain_once(monkeypatch, tmp_path, predicted, expected):
+    def build_model(num_classes, pretrained=True):
+        assert not pretrained
+        return torch.nn.Linear(4, num_classes, bias=False)
+
+    monkeypatch.setattr(tuning, "build_model", build_model)
+    samples = [
+        {"partition": "val", "class_index": label, "path": str(i)}
+        for i, label in enumerate([25, 25, 25, 0])
+    ] + [
+        {"partition": "train", "class_index": label, "path": f"train-{label}"}
+        for label in (25, 0)
+    ]
+    def sample(dataset, index):
+        row = dataset.samples[index]
+        assert row["partition"] == "val"
+        return torch.eye(4)[int(row["path"])], row["class_index"], row["path"]
+
+    monkeypatch.setattr("forget_me.data.dataset.LFWDataset.__getitem__", sample)
+    for classes, ids in [(61, [24, 25, 60]), (62, predicted)]:
+        model = build_model(classes, pretrained=False)
+        with torch.no_grad():
+            model.weight.copy_(torch.eye(classes)[:, [*ids, 0]])
+        torch.save(model.state_dict(), tmp_path / str(classes))
+    reference = tuning.evaluate_checkpoint_with_splits(
+        tmp_path / "61", {"samples": samples}, target_index=25, retrain=True, device="cpu"
+    )
+    assert reference["f_predictions"].tolist() == [24, 26, 61]
+    result = tuning.evaluate_checkpoint_with_splits(
+        tmp_path / "62", {"samples": samples}, target_index=25,
+        retrain_f_predictions=reference["f_predictions"], device="cpu",
+    )
+    assert result["f_predictions"].tolist() == predicted
+    assert result["agreement"] == expected
+
+
+@pytest.mark.parametrize("passed", [True, False])
+@pytest.mark.parametrize("delta, pair", [
+    (5e-13, (3e-3, 1)),
+    (1e-12, (3e-3, 1)),
+    (2e-12, (1e-2, 1)),
+    (3e-12, (1e-3, 10)),
+])
+def test_shared_tolerance(passed, delta, pair):
+    def pool(method):
+        return [
+            candidate(
+                method=method, lr=lr, epoch=epoch, score=value,
+                drop=0.01 if passed else value, passed=passed,
+            )
+            for lr, epoch, value in [
+                (1e-3, 10, 0.2),
+                (1e-2, 1, 0.2 + delta / 2),
+                (3e-3, 1, 0.2 + delta),
+            ]
+        ]
+
+    result = select_shared_pair(pool("rl"), pool("salun"))
+    assert result["pair"] == pair
+    assert result["eligible"] is passed
+    assert result["failed_methods"] == ([] if passed else ["RL", "SalUn"])
 
 
 def test_tuning_code_cannot_access_test_images(monkeypatch: pytest.MonkeyPatch) -> None:

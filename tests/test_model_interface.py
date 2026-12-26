@@ -3,8 +3,24 @@
 from __future__ import annotations
 
 import torch
+from torch.utils.data import Subset
 
+from forget_me.data.dataset import LFWDataset
 from forget_me.models.resnet import build_model, mapping_tensor, retrain_mapping
+from forget_me.training.train import _class_weights
+
+
+def test_class_weights_use_only_selected_samples_and_retrain_mapping():
+    samples = [
+        {"partition": "train", "class_index": index}
+        for index in [0, 0, 0, 2, 2]
+    ]
+    dataset = LFWDataset({"samples": samples}, "train")
+    mapping = retrain_mapping(3, 1)
+    weights = _class_weights(dataset, 2, mapping)
+    torch.testing.assert_close(weights, torch.tensor([0.8, 1.2]))
+    limited = _class_weights(Subset(dataset, [0, 3]), 2, mapping)
+    torch.testing.assert_close(limited, torch.ones(2))
 
 
 def test_original_has_62_outputs_and_retrain_has_61() -> None:

@@ -15,6 +15,14 @@ def test_package_imports_and_paths_resolve() -> None:
     assert (PATHS.data / "raw").name == "raw"
 
 
+def test_public_hash_file_export(tmp_path):
+    from forget_me.utils import hash_file, sha256_file
+
+    path = tmp_path / "sample"
+    path.write_bytes(b"sample")
+    assert hash_file(path) == sha256_file(path)
+
+
 def test_configs_load_as_yaml() -> None:
     cfg = load_yaml(PATHS.configs / "model" / "resnet18.yaml")
     assert cfg["architecture"] == "resnet18"
