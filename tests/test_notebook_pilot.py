@@ -236,7 +236,6 @@ def test_lfw_audit_stable_fields_order_sidecar() -> None:
     }
     exec(compile(prefix, "<audit-helpers>", "exec"), namespace)
     verify = namespace["verify_regenerated_manifest"]
-    stable_signature = namespace["stable_manifest_signature"]
 
     restored = [
         {
@@ -267,26 +266,37 @@ def test_lfw_audit_stable_fields_order_sidecar() -> None:
             "phash": "ccc",
         },
     ]
-    restored_stable = stable_signature(restored)
 
-    regenerated = [dict(row) for row in restored]
-    regenerated[0]["phash"] = "different"
+    # Reordered rows with identical data must pass.
     verify(
         restored,
-        restored_stable,
-        regenerated,
+        list(reversed(restored)),
         "manifest-sha",
         "manifest-sha",
         expected_images=3,
         expected_identities=2,
     )
 
-    changed = [dict(row) for row in restored]
-    changed[1]["sha256"] = "changed"
-    with pytest.raises(AssertionError, match="stable fields"):
+    # The project does not explicitly treat phash as environment-dependent, so a
+    # phash-only change is a mismatch.
+    phash_changed = [dict(row) for row in restored]
+    phash_changed[0]["phash"] = "different"
+    with pytest.raises(AssertionError, match="phash"):
         verify(
             restored,
-            restored_stable,
+            phash_changed,
+            "manifest-sha",
+            "manifest-sha",
+            expected_images=3,
+            expected_identities=2,
+        )
+
+    # A stable-field mismatch must fail even when row order is identical.
+    changed = [dict(row) for row in restored]
+    changed[1]["sha256"] = "changed"
+    with pytest.raises(AssertionError, match="stable field"):
+        verify(
+            restored,
             changed,
             "manifest-sha",
             "manifest-sha",
@@ -294,21 +304,52 @@ def test_lfw_audit_stable_fields_order_sidecar() -> None:
             expected_identities=2,
         )
 
-    with pytest.raises(AssertionError, match="relative_path"):
+    # Missing and extra paths with the same row count must fail on the path set.
+    missing_extra = [dict(restored[0]), dict(restored[1]), dict(restored[2])]
+    missing_extra[2]["relative_path"] = "d/x.jpg"
+    missing_extra[2]["sha256"] = "sha-d"
+    missing_extra[2]["width"] = "70"
+    missing_extra[2]["height"] = "80"
+    missing_extra[2]["bytes"] = "700"
+    missing_extra[2]["phash"] = "ddd"
+    with pytest.raises(AssertionError, match="relative_path set"):
         verify(
             restored,
-            restored_stable,
-            list(reversed(restored)),
+            missing_extra,
             "manifest-sha",
             "manifest-sha",
             expected_images=3,
             expected_identities=2,
         )
 
+    # Duplicate paths must be rejected before building the maps.
+    duplicate_restored = restored + [
+        {
+            "relative_path": "d/x.jpg",
+            "identity": "C",
+            "sha256": "sha-d",
+            "width": "70",
+            "height": "80",
+            "bytes": "700",
+            "phash": "ddd",
+        }
+    ]
+    duplicate_regenerated = [dict(row) for row in duplicate_restored]
+    duplicate_regenerated[1]["relative_path"] = "b/x.jpg"
+    with pytest.raises(AssertionError, match="duplicate relative_path"):
+        verify(
+            duplicate_restored,
+            duplicate_regenerated,
+            "manifest-sha",
+            "manifest-sha",
+            expected_images=4,
+            expected_identities=3,
+        )
+
+    # A bad sidecar must fail even when the manifest content matches.
     with pytest.raises(AssertionError, match="sidecar"):
         verify(
             restored,
-            restored_stable,
             restored,
             "manifest-sha",
             "other-sidecar",
@@ -316,10 +357,10 @@ def test_lfw_audit_stable_fields_order_sidecar() -> None:
             expected_identities=2,
         )
 
+    # Row counts must be enforced.
     with pytest.raises(AssertionError, match="row count"):
         verify(
             restored,
-            restored_stable,
             restored,
             "manifest-sha",
             "manifest-sha",
@@ -358,6 +399,14 @@ def test_lfw_audit_scope_and_split_strict_assertions() -> None:
     assert "imagehash" in audit and "Pillow" in audit
     assert "expected_images: int = EXPECTED_IMAGES" in audit
     assert "expected_identities: int = EXPECTED_IDENTITIES" in audit
+    assert "manifest_by_path" in audit
+    assert "duplicate relative_path" in audit
+    assert "relative_path set mismatch" in audit
+    assert "stable field mismatch" in audit
+    assert "phash" in audit
+    assert "stable_manifest_signature" not in audit
+    assert "restored_stable" not in audit
+    assert "relative_path order/content mismatch" not in audit
     compile(audit, str(NOTEBOOK), "exec")
     compile(restore, str(NOTEBOOK), "exec")
 
